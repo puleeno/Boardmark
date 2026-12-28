@@ -39,10 +39,6 @@ pub fn accent_text() -> Color {
     Color::from_rgb8(196, 184, 255)
 }
 
-pub fn cyan() -> Color {
-    Color::from_rgb8(56, 205, 255)
-}
-
 pub fn text_primary() -> Color {
     Color::from_rgb8(240, 244, 255)
 }
@@ -113,10 +109,6 @@ pub fn glass_card(_theme: &iced::Theme) -> container::Style {
         shadow: soft_shadow(0.28, 8.0, 24.0),
         text_color: Some(text_primary()),
     }
-}
-
-pub fn surface_card(_theme: &iced::Theme) -> container::Style {
-    glass_card(_theme)
 }
 
 pub fn column_surface(_theme: &iced::Theme) -> container::Style {

@@ -44,13 +44,6 @@ impl BookmarkContentType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BookmarkViewMode {
-    List,
-    Grid,
-    Headlines,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BookmarkSortMode {
     Newest,
     Oldest,

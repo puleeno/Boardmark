@@ -511,7 +511,6 @@ struct SyncItem {
 pub struct SyncReport {
     pub changed: usize,
     pub deleted: usize,
-    pub completed_at: i64,
 }
 
 fn sync_snapshot_path() -> PathBuf {
@@ -757,7 +756,6 @@ async fn push_delta(
     Ok(SyncReport {
         changed: upserts.len(),
         deleted: deletions.len(),
-        completed_at: Utc::now().timestamp(),
     })
 }
 

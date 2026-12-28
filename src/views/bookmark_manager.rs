@@ -3,7 +3,7 @@ use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{ActiveModal, BoardmarkApp, BookmarkFilterScope, Message};
 use crate::models::bookmark::{
-    format_bookmark_date_vi, Bookmark, BookmarkSortMode, BookmarkViewMode,
+    format_bookmark_date_vi, Bookmark, BookmarkSortMode,
 };
 use crate::theme;
 
@@ -64,7 +64,6 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                 BookmarkFilterScope::Inbox => !bm.archived && bm.collection_id.is_empty(),
                 BookmarkFilterScope::Archived => bm.archived,
                 BookmarkFilterScope::Collection(cid) => !bm.archived && &bm.collection_id == cid,
-                BookmarkFilterScope::Tag(tag) => !bm.archived && bm.tags.contains(tag),
             };
             if !scope_ok {
                 return false;
@@ -103,12 +102,6 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .padding(40)
         .style(theme::empty_state)
         .into()
-    } else if app.bm_view_mode == BookmarkViewMode::Grid {
-        let mut grid = row![].spacing(14);
-        for bm in items {
-            grid = grid.push(view_bookmark_card(bm, true));
-        }
-        grid.wrap().into()
     } else {
         let mut list_col = column![].spacing(10);
         for bm in items {

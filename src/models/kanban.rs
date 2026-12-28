@@ -202,37 +202,9 @@ pub const BACKGROUND_PRESETS: &[(&str, &str, BackgroundType, &str, bool)] = &[
     ("color-steel", "Xám thép lạnh", BackgroundType::Color, "#E2E8F0", false),
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DueStatusFilter {
-    All,
-    Overdue,
-    Today,
-    Upcoming,
-    None,
-    Completed,
-}
-
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct CardFilters {
     pub query: String,
-    pub project_id: String,
-    pub label_id: String,
-    pub priority: Option<CardPriority>,
-    pub due_status: DueStatusFilter,
-    pub show_archived: bool,
-}
-
-impl Default for CardFilters {
-    fn default() -> Self {
-        Self {
-            query: String::new(),
-            project_id: "all".to_string(),
-            label_id: "all".to_string(),
-            priority: None,
-            due_status: DueStatusFilter::All,
-            show_archived: false,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

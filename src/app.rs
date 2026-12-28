@@ -5,11 +5,11 @@ use uuid::Uuid;
 
 use crate::models::bookmark::{
     extract_domain, normalize_tags, sanitize_http_url, Bookmark, BookmarkCollection,
-    BookmarkContentType, BookmarkSortMode, BookmarkViewMode, COLLECTION_COLORS,
+    BookmarkContentType, BookmarkSortMode, COLLECTION_COLORS,
 };
 use crate::models::kanban::{
-    get_due_state, BackgroundType, Board, BoardCard, BoardList, CardComment, CardFilters,
-    CardPriority, ChecklistItem, DueState, DueStatusFilter, Project, ViewMode, WorkspaceSection,
+    BackgroundType, Board, BoardCard, BoardList, CardComment, CardFilters,
+    CardPriority, ChecklistItem, Project, ViewMode, WorkspaceSection,
     PROJECT_COLORS,
 };
 use crate::storage::{self, UserProfile, WorkspaceData};
@@ -123,7 +123,6 @@ pub struct BoardmarkApp {
     // Bookmark Manager state
     pub bm_scope: BookmarkFilterScope,
     pub bm_search: String,
-    pub bm_view_mode: BookmarkViewMode,
     pub bm_sort_mode: BookmarkSortMode,
     pub bm_url_input: String,
     pub bm_title_input: String,
@@ -329,7 +328,7 @@ impl BoardmarkApp {
 
             bm_scope: BookmarkFilterScope::All,
             bm_search: String::new(),
-            bm_view_mode: BookmarkViewMode::List,
+
             bm_sort_mode: BookmarkSortMode::Newest,
             bm_url_input: String::new(),
             bm_title_input: String::new(),
@@ -926,7 +925,6 @@ impl BoardmarkApp {
             // Bookmarks
             Message::BmScopeChanged(scope) => self.bm_scope = scope,
             Message::BmSearchChanged(q) => self.bm_search = q,
-            Message::BmScopeChanged(scope) => self.bm_scope = scope,
             Message::BmSortModeChanged(m) => self.bm_sort_mode = m,
             Message::BmUrlChanged(v) => {
                 self.bm_url_input = v;
@@ -1340,30 +1338,8 @@ impl BoardmarkApp {
                 if c.board_id != self.active_board_id {
                     return false;
                 }
-                if !self.filters.show_archived && c.archived {
+                if c.archived {
                     return false;
-                }
-                if self.filters.project_id != "all" && c.project_id != self.filters.project_id {
-                    return false;
-                }
-                if let Some(p) = self.filters.priority {
-                    if c.priority != p {
-                        return false;
-                    }
-                }
-                if self.filters.due_status != DueStatusFilter::All {
-                    let state = get_due_state(&c.due_date, c.is_completed);
-                    let matches = match self.filters.due_status {
-                        DueStatusFilter::All => true,
-                        DueStatusFilter::Overdue => state == DueState::Overdue,
-                        DueStatusFilter::Today => state == DueState::Today,
-                        DueStatusFilter::Upcoming => state == DueState::Upcoming,
-                        DueStatusFilter::None => state == DueState::None,
-                        DueStatusFilter::Completed => state == DueState::Completed,
-                    };
-                    if !matches {
-                        return false;
-                    }
                 }
                 if !q.is_empty()
                     && !c.title.to_lowercase().contains(&q)

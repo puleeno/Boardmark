@@ -3,15 +3,10 @@ use chrono::Utc;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::models::kanban::{
-    BackgroundType, Board, BoardCard, BoardList, CardPriority, ChecklistItem,
-};
+use crate::models::kanban::{BoardCard, BoardList, CardPriority, ChecklistItem};
 
 #[derive(Debug, Deserialize)]
 struct TrelloBoard {
-    name: String,
-    #[serde(default)]
-    desc: String,
     #[serde(default)]
     lists: Vec<TrelloList>,
     #[serde(default)]
@@ -66,7 +61,6 @@ struct TrelloCheckItem {
 }
 
 pub struct ImportedTrelloData {
-    pub board: Board,
     pub lists: Vec<BoardList>,
     pub cards: Vec<BoardCard>,
     pub checklists: Vec<ChecklistItem>,
@@ -82,24 +76,6 @@ pub fn parse_trello_json(
 
     let now = Utc::now().timestamp();
     let board_id = Uuid::new_v4().to_string();
-
-    let board = Board {
-        id: board_id.clone(),
-        title: if trello.name.trim().is_empty() {
-            "Trello Import".to_string()
-        } else {
-            trello.name.trim().to_string()
-        },
-        description: trello.desc,
-        owner_id: owner_id.to_string(),
-        background_type: BackgroundType::Image,
-        background_value: "assets/images/board_cover_slate_horizon_1798332412763.jpg".to_string(),
-        starred: false,
-        archived: false,
-        position: now,
-        created_at: now,
-        updated_at: now,
-    };
 
     let mut list_id_map: HashMap<String, String> = HashMap::new();
     let mut lists = Vec::new();
@@ -188,7 +164,6 @@ pub fn parse_trello_json(
     }
 
     Ok(ImportedTrelloData {
-        board,
         lists,
         cards,
         checklists,

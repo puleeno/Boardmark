@@ -1,5 +1,5 @@
 use iced::widget::{
-    button, column, container, image, row, scrollable, stack, text, text_input,
+    button, column, container, image, mouse_area, row, scrollable, stack, text, text_input,
 };
 use iced::{Alignment, Color, Element, Length};
 
@@ -477,5 +477,7 @@ fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a,
         .padding(14)
         .on_press(Message::OpenCardDetail(card.id.clone()));
 
-    card_btn.into()
+    mouse_area(card_btn)
+        .on_right_press(Message::OpenModal(ActiveModal::CardMenu(card.id.clone())))
+        .into()
 }

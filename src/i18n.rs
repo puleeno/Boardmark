@@ -229,6 +229,14 @@ fn vi(key: &str) -> Option<&'static str> {
         "Delete card" => "Xóa thẻ",
         "Archived cards" => "Thẻ đã lưu trữ",
         "No archived cards." => "Chưa có thẻ nào được lưu trữ.",
+        "Open details" => "Mở chi tiết",
+        "Reopen" => "Mở lại",
+        "Open" => "Mở",
+        "Favorite" => "Yêu thích",
+        "Unfavorite" => "Bỏ yêu thích",
+        "Unpin" => "Bỏ ghim",
+        "Delete note" => "Xóa ghi chú",
+        "Not found" => "Không tìm thấy",
 
         // ---- Board settings modal ----
         "Board settings" => "Tùy chỉnh bảng",

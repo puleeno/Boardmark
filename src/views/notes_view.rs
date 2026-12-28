@@ -1,7 +1,9 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_editor, text_input};
+use iced::widget::{
+    button, column, container, mouse_area, row, scrollable, text, text_editor, text_input,
+};
 use iced::{Alignment, Color, Element, Length};
 
-use crate::app::{BoardmarkApp, Message};
+use crate::app::{ActiveModal, BoardmarkApp, Message};
 use crate::i18n::{self, Lang};
 use crate::theme;
 
@@ -194,7 +196,7 @@ fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
             .take(48)
             .collect();
 
-        let item_content = column![
+        let item_content: Element<'_, Message> = column![
             row![
                 if note.pinned {
                     crate::icons::pin(12.0, Color::from_rgb8(251, 191, 36))
@@ -220,14 +222,18 @@ fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
             .color(theme::text_muted()),
         ]
         .spacing(5)
-        .width(Length::Fill);
+        .width(Length::Fill)
+        .into();
 
         list = list.push(
-            button(item_content)
-                .style(theme::chip_or_ghost(is_active))
-                .width(Length::Fill)
-                .padding([11, 13])
-                .on_press(Message::SelectNote(note.id.clone())),
+            mouse_area(
+                button(item_content)
+                    .style(theme::chip_or_ghost(is_active))
+                    .width(Length::Fill)
+                    .padding([11, 13])
+                    .on_press(Message::SelectNote(note.id.clone())),
+            )
+            .on_right_press(Message::OpenModal(ActiveModal::NoteMenu(note.id.clone()))),
         );
     }
 

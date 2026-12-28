@@ -27,6 +27,9 @@ pub enum ActiveModal {
     CollectionForm(Option<String>),
     ProjectForm(Option<String>),
     ArchivedCards,
+    CardMenu(String),
+    BookmarkMenu(String),
+    NoteMenu(String),
     CommandPalette,
     TrelloImport,
 }
@@ -746,7 +749,10 @@ impl BoardmarkApp {
                 self.data.cards.retain(|c| c.id != card_id);
                 self.data.checklists.retain(|i| i.card_id != card_id);
                 self.data.comments.retain(|c| c.card_id != card_id);
-                if matches!(self.active_modal, ActiveModal::CardDetail(_)) {
+                if matches!(
+                    self.active_modal,
+                    ActiveModal::CardDetail(_) | ActiveModal::CardMenu(_)
+                ) {
                     self.active_modal = ActiveModal::None;
                 }
                 self.save();
@@ -756,7 +762,10 @@ impl BoardmarkApp {
                     card.archived = !card.archived;
                     card.updated_at = Utc::now().timestamp();
                 }
-                if matches!(self.active_modal, ActiveModal::CardDetail(_)) {
+                if matches!(
+                    self.active_modal,
+                    ActiveModal::CardDetail(_) | ActiveModal::CardMenu(_)
+                ) {
                     self.active_modal = ActiveModal::None;
                 }
                 self.save();
@@ -1096,6 +1105,9 @@ impl BoardmarkApp {
                 if let Some(bm) = self.data.bookmarks.iter_mut().find(|b| b.id == id) {
                     bm.archived = !bm.archived;
                     bm.updated_at = Utc::now().timestamp();
+                    if matches!(self.active_modal, ActiveModal::BookmarkMenu(_)) {
+                        self.active_modal = ActiveModal::None;
+                    }
                     self.save();
                 }
             }
@@ -1402,6 +1414,9 @@ impl BoardmarkApp {
                 self.trello_error = Some(e);
             }
             Message::SelectNote(id) => {
+                if matches!(self.active_modal, ActiveModal::NoteMenu(_)) {
+                    self.active_modal = ActiveModal::None;
+                }
                 if let Some(note) = self.data.notes.iter().find(|n| n.id == id) {
                     self.active_note_id = Some(id);
                     self.note_title_input = note.title.clone();
@@ -1466,6 +1481,9 @@ impl BoardmarkApp {
             }
             Message::DeleteNote(id) => {
                 self.data.notes.retain(|n| n.id != id);
+                if matches!(self.active_modal, ActiveModal::NoteMenu(_)) {
+                    self.active_modal = ActiveModal::None;
+                }
                 if self.active_note_id.as_deref() == Some(id.as_str()) {
                     self.active_note_id = None;
                     self.note_title_input.clear();

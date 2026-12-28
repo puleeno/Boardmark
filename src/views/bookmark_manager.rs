@@ -1,4 +1,6 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use iced::widget::{
+    button, column, container, mouse_area, row, scrollable, text, text_input,
+};
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{ActiveModal, BoardmarkApp, BookmarkFilterScope, Message};
@@ -326,9 +328,12 @@ fn view_bookmark_card<'a>(
     .padding(16);
 
     let card = container(content).style(theme::glass_card);
-    if is_grid {
+    let card: Element<'_, Message> = if is_grid {
         card.width(Length::Fixed(320.0)).into()
     } else {
         card.width(Length::Fill).into()
-    }
+    };
+    mouse_area(card)
+        .on_right_press(Message::OpenModal(ActiveModal::BookmarkMenu(bm.id.clone())))
+        .into()
 }

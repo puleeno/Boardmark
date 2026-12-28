@@ -47,13 +47,23 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         ActiveModal::CollectionForm(col_id) => view_collection_modal(app, col_id.as_deref()),
         ActiveModal::ProjectForm(proj_id) => view_project_modal(app, proj_id.as_deref()),
         ActiveModal::ArchivedCards => view_archived_modal(app),
+        ActiveModal::CardMenu(card_id) => view_card_menu(app, card_id),
+        ActiveModal::BookmarkMenu(bm_id) => view_bookmark_menu(app, bm_id),
+        ActiveModal::NoteMenu(note_id) => view_note_menu(app, note_id),
         ActiveModal::CommandPalette => view_command_palette(app),
         ActiveModal::TrelloImport => view_trello_import_modal(app),
     };
 
+    let width = match &app.active_modal {
+        ActiveModal::CardMenu(_)
+        | ActiveModal::BookmarkMenu(_)
+        | ActiveModal::NoteMenu(_) => Length::Fixed(360.0),
+        _ => Length::Fixed(660.0),
+    };
+
     container(
         container(modal_body)
-            .width(Length::Fixed(660.0))
+            .width(width)
             .max_height(700.0)
             .style(theme::modal_card),
     )
@@ -872,6 +882,189 @@ fn view_archived_modal(app: &BoardmarkApp) -> Element<'_, Message> {
     ]
     .spacing(16)
     .padding(24)
+    .into()
+}
+
+fn menu_item<'a>(
+    icon: iced::widget::svg::Svg<'static>,
+    label: String,
+    danger: bool,
+    msg: Message,
+) -> Element<'a, Message> {
+    let color = if danger {
+        theme::danger()
+    } else {
+        theme::text_primary()
+    };
+    button(
+        row![icon, text(label).size(13).color(color)]
+            .spacing(10)
+            .align_y(Alignment::Center),
+    )
+    .style(theme::ghost_button)
+    .width(Length::Fill)
+    .padding([9, 12])
+    .on_press(msg)
+    .into()
+}
+
+fn view_card_menu<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, Message> {
+    let lang = app.lang();
+    let Some(card) = app.data.cards.iter().find(|c| c.id == card_id) else {
+        return container(
+            text(i18n::tr(lang, "Card not found"))
+                .size(14)
+                .color(theme::text_secondary()),
+        )
+        .padding(24)
+        .into();
+    };
+    let title = card.title.clone();
+    let is_completed = card.is_completed;
+    let archived = card.archived;
+    let id = card.id.clone();
+
+    column![
+        modal_header(lang, title),
+        column![
+            menu_item(
+                crate::icons::kanban(15.0, theme::accent_text()),
+                i18n::tr(lang, "Open details"),
+                false,
+                Message::OpenCardDetail(id.clone()),
+            ),
+            menu_item(
+                crate::icons::check(15.0, theme::text_secondary()),
+                i18n::tr(
+                    lang,
+                    if is_completed { "Reopen" } else { "Mark done" },
+                ),
+                false,
+                Message::ToggleCardCompleted(id.clone()),
+            ),
+            menu_item(
+                crate::icons::archive(15.0, theme::text_secondary()),
+                i18n::tr(lang, if archived { "Restore" } else { "Archive" }),
+                false,
+                Message::ArchiveCard(id.clone()),
+            ),
+            menu_item(
+                crate::icons::trash(15.0, theme::danger()),
+                i18n::tr(lang, "Delete card"),
+                true,
+                Message::DeleteCard(id.clone()),
+            ),
+        ]
+        .spacing(4),
+    ]
+    .spacing(12)
+    .padding(20)
+    .into()
+}
+
+fn view_bookmark_menu<'a>(app: &'a BoardmarkApp, bm_id: &'a str) -> Element<'a, Message> {
+    let lang = app.lang();
+    let Some(bm) = app.data.bookmarks.iter().find(|b| b.id == bm_id) else {
+        return container(
+            text(i18n::tr(lang, "Not found"))
+                .size(14)
+                .color(theme::text_secondary()),
+        )
+        .padding(24)
+        .into();
+    };
+    let title = bm.title.clone();
+    let url = bm.url.clone();
+    let id = bm.id.clone();
+    let favorite = bm.favorite;
+    let archived = bm.archived;
+
+    column![
+        modal_header(lang, title),
+        column![
+            menu_item(
+                crate::icons::external(15.0, theme::accent_text()),
+                i18n::tr(lang, "Open link"),
+                false,
+                Message::OpenBookmarkUrl(url),
+            ),
+            menu_item(
+                crate::icons::bookmark(15.0, theme::text_secondary()),
+                i18n::tr(lang, "Edit"),
+                false,
+                Message::OpenModal(ActiveModal::BookmarkForm(Some(id.clone()))),
+            ),
+            menu_item(
+                crate::icons::star(15.0, theme::text_secondary()),
+                i18n::tr(lang, if favorite { "Unfavorite" } else { "Favorite" }),
+                false,
+                Message::ToggleBookmarkFavorite(id.clone()),
+            ),
+            menu_item(
+                crate::icons::archive(15.0, theme::text_secondary()),
+                i18n::tr(lang, if archived { "Restore" } else { "Archive" }),
+                false,
+                Message::ToggleBookmarkArchive(id.clone()),
+            ),
+            menu_item(
+                crate::icons::trash(15.0, theme::danger()),
+                i18n::tr(lang, "Delete"),
+                true,
+                Message::DeleteBookmark(id.clone()),
+            ),
+        ]
+        .spacing(4),
+    ]
+    .spacing(12)
+    .padding(20)
+    .into()
+}
+
+fn view_note_menu<'a>(app: &'a BoardmarkApp, note_id: &'a str) -> Element<'a, Message> {
+    let lang = app.lang();
+    let Some(note) = app.data.notes.iter().find(|n| n.id == note_id) else {
+        return container(
+            text(i18n::tr(lang, "Not found"))
+                .size(14)
+                .color(theme::text_secondary()),
+        )
+        .padding(24)
+        .into();
+    };
+    let title = if note.title.trim().is_empty() {
+        i18n::tr(lang, "Untitled note")
+    } else {
+        note.title.clone()
+    };
+    let id = note.id.clone();
+    let pinned = note.pinned;
+
+    column![
+        modal_header(lang, title),
+        column![
+            menu_item(
+                crate::icons::note(15.0, theme::accent_text()),
+                i18n::tr(lang, "Open"),
+                false,
+                Message::SelectNote(id.clone()),
+            ),
+            menu_item(
+                crate::icons::pin(15.0, theme::text_secondary()),
+                i18n::tr(lang, if pinned { "Unpin" } else { "Pin" }),
+                false,
+                Message::ToggleNotePin(id.clone()),
+            ),
+            menu_item(
+                crate::icons::trash(15.0, theme::danger()),
+                i18n::tr(lang, "Delete note"),
+                true,
+                Message::DeleteNote(id.clone()),
+            ),
+        ]
+        .spacing(4),
+    ]
+    .spacing(12)
+    .padding(20)
     .into()
 }
 

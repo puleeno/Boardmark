@@ -83,6 +83,14 @@ pub fn plus(size: f32, color: Color) -> Svg<'static> {
     )
 }
 
+pub fn app_logo(size: f32) -> Svg<'static> {
+    let raw = include_str!("../assets/images/app_logo.svg");
+    let handle = svg::Handle::from_memory(raw.as_bytes());
+    iced::widget::svg(handle)
+        .width(Length::Fixed(size))
+        .height(Length::Fixed(size))
+}
+
 /// Boardmark logo mark — three ascending bars inside a rounded tile.
 pub fn logo(size: f32, color: Color) -> Svg<'static> {
     make_svg(

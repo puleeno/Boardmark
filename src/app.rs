@@ -1507,27 +1507,9 @@ impl BoardmarkApp {
     }
 
     fn view_header(&self) -> Element<'_, Message> {
-        let logo_tile = container(crate::icons::logo(17.0, iced::Color::WHITE))
-            .width(Length::Fixed(36.0))
-            .height(Length::Fixed(36.0))
-            .align_x(Alignment::Center)
-            .align_y(Alignment::Center)
-            .style(|_t| container::Style {
-            background: Some(iced::Background::Color(theme::accent())),
-            border: iced::Border {
-                radius: 10.0.into(),
-                ..Default::default()
-            },
-            shadow: iced::Shadow {
-                color: Color::from_rgba8(139, 124, 255, 0.45),
-                offset: iced::Vector::new(0.0, 4.0),
-                blur_radius: 14.0,
-            },
-            text_color: None,
-        });
 
         let brand = row![
-            logo_tile,
+            crate::icons::app_logo(30.0),
             column![
                 text("Boardmark").size(16).color(theme::text_primary()),
                 text("Không gian làm việc").size(10).color(theme::text_muted()),

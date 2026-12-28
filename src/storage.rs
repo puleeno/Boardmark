@@ -456,10 +456,13 @@ async fn open_replica_db() -> Result<libsql::Database, String> {
 fn turso_credentials() -> (String, String) {
     let _ = dotenvy::dotenv();
     let url = std::env::var("TURSO_DATABASE_URL")
-        .unwrap_or_else(|_| "libsql://second-brains-puleeno.aws-ap-northeast-1.turso.io".to_string());
-    let token = std::env::var("TURSO_AUTH_TOKEN").unwrap_or_else(|_| {
-        "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTg0MTcyNjksImlkIjoiMDFhMmI0ZjUtYzEwMS03MTIzLTk2ZWUtNTIyZWZkYWZkNjU2Iiwia2lkIjoiUzNBbGxhN1RGamIzMGh4QXp3elVrRW1EYVdmSjE1VGpTWkhHYWJIZVc1ayIsInJpZCI6IjkyOGZlMjMzLTU0MjMtNDk4YS1hYjlmLWY2YTFjZmUzNzg0NCJ9.qIXCNmy7AeBI4B99pFSGc9I8uQ5fgLuDpPXPGxC3hSefYVREIQH_u1Im71VkP-cqcW3E0tgvxhQDnyUBXsorCw".to_string()
-    });
+        .ok()
+        .or_else(|| option_env!("TURSO_DATABASE_URL").map(str::to_string))
+        .unwrap_or_default();
+    let token = std::env::var("TURSO_AUTH_TOKEN")
+        .ok()
+        .or_else(|| option_env!("TURSO_AUTH_TOKEN").map(str::to_string))
+        .unwrap_or_default();
     (url, token)
 }
 

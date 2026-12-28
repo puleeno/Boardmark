@@ -57,6 +57,7 @@ pub enum ViewMode {
 pub enum WorkspaceSection {
     Kanban,
     Bookmarks,
+    Notes,
     Projects,
 }
 

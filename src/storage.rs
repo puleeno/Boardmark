@@ -12,6 +12,7 @@ use crate::models::kanban::{
     BackgroundType, Board, BoardCard, BoardList, CardComment, CardPriority, ChecklistItem,
     Project,
 };
+use crate::models::note::Note;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserProfile {
@@ -31,6 +32,8 @@ pub struct WorkspaceData {
     pub comments: Vec<CardComment>,
     pub collections: Vec<BookmarkCollection>,
     pub bookmarks: Vec<Bookmark>,
+    #[serde(default)]
+    pub notes: Vec<Note>,
 }
 
 impl Default for WorkspaceData {
@@ -342,6 +345,20 @@ impl WorkspaceData {
             },
         ];
 
+        let notes = vec![
+            Note {
+                id: Uuid::new_v4().to_string(),
+                owner_id: uid.to_string(),
+                title: "Ghi chú chào mừng Boardmark".to_string(),
+                content: "Đây là nơi lưu nhanh ý tưởng, tài liệu cuộc họp và ghi chú cá nhân.\n\nMọi thay đổi đều được lưu tự động vào local SQLite và đồng bộ lên Turso.".to_string(),
+                color: "#1D63D8".to_string(),
+                pinned: true,
+                archived: false,
+                created_at: now,
+                updated_at: now,
+            },
+        ];
+
         Self {
             user: Some(UserProfile {
                 uid: uid.to_string(),
@@ -356,6 +373,7 @@ impl WorkspaceData {
             comments,
             collections,
             bookmarks,
+            notes,
         }
     }
 }

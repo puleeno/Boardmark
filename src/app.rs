@@ -1,5 +1,5 @@
 use chrono::{Datelike, Local, Utc};
-use iced::widget::{column, container, row, stack, text, button};
+use iced::widget::{button, column, container, row, stack, text, text_editor};
 use iced::{Alignment, Element, Length, Subscription, Task};
 use uuid::Uuid;
 
@@ -109,6 +109,12 @@ pub struct BoardmarkApp {
     pub trello_boards: Vec<crate::trello_import::TrelloBoardSummary>,
     pub trello_error: Option<String>,
     pub trello_loading: bool,
+
+    // Notes
+    pub active_note_id: Option<String>,
+    pub note_search: String,
+    pub note_title_input: String,
+    pub note_content_input: text_editor::Content,
 }
 
 #[derive(Debug, Clone)]
@@ -230,6 +236,15 @@ pub enum Message {
     ImportTrelloBoardById(String),
     SubmitTrelloApiImport,
     TrelloApiFetched(Result<String, String>),
+
+    // Notes
+    SelectNote(String),
+    CreateNote,
+    NoteSearchChanged(String),
+    NoteTitleChanged(String),
+    NoteContentAction(text_editor::Action),
+    ToggleNotePin(String),
+    DeleteNote(String),
 }
 
 impl BoardmarkApp {
@@ -304,6 +319,11 @@ impl BoardmarkApp {
             trello_boards: Vec::new(),
             trello_error: None,
             trello_loading: false,
+
+            active_note_id: None,
+            note_search: String::new(),
+            note_title_input: String::new(),
+            note_content_input: text_editor::Content::new(),
         };
 
         (app, Task::perform(storage::load_from_turso(), Message::TursoLoaded))
@@ -1227,6 +1247,78 @@ impl BoardmarkApp {
                 self.trello_loading = false;
                 self.trello_error = Some(e);
             }
+            Message::SelectNote(id) => {
+                if let Some(note) = self.data.notes.iter().find(|n| n.id == id) {
+                    self.active_note_id = Some(id);
+                    self.note_title_input = note.title.clone();
+                    self.note_content_input = text_editor::Content::with_text(&note.content);
+                }
+            }
+            Message::CreateNote => {
+                let now = Utc::now().timestamp();
+                let new_id = Uuid::new_v4().to_string();
+                self.data.notes.insert(
+                    0,
+                    crate::models::note::Note {
+                        id: new_id.clone(),
+                        owner_id: self.current_uid(),
+                        title: "Ghi chú mới".to_string(),
+                        content: String::new(),
+                        color: "#1D63D8".to_string(),
+                        pinned: false,
+                        archived: false,
+                        created_at: now,
+                        updated_at: now,
+                    },
+                );
+                self.active_note_id = Some(new_id);
+                self.note_title_input = "Ghi chú mới".to_string();
+                self.note_content_input = text_editor::Content::new();
+                self.save();
+            }
+            Message::NoteSearchChanged(q) => {
+                self.note_search = q;
+            }
+            Message::NoteTitleChanged(title) => {
+                self.note_title_input = title.clone();
+                if let Some(id) = &self.active_note_id {
+                    if let Some(note) = self.data.notes.iter_mut().find(|n| &n.id == id) {
+                        note.title = title;
+                        note.updated_at = Utc::now().timestamp();
+                        self.save();
+                    }
+                }
+            }
+            Message::NoteContentAction(action) => {
+                let is_edit = action.is_edit();
+                self.note_content_input.perform(action);
+                if is_edit {
+                    if let Some(id) = &self.active_note_id {
+                        let text = self.note_content_input.text();
+                        if let Some(note) = self.data.notes.iter_mut().find(|n| &n.id == id) {
+                            note.content = text;
+                            note.updated_at = Utc::now().timestamp();
+                            self.save();
+                        }
+                    }
+                }
+            }
+            Message::ToggleNotePin(id) => {
+                if let Some(note) = self.data.notes.iter_mut().find(|n| n.id == id) {
+                    note.pinned = !note.pinned;
+                    note.updated_at = Utc::now().timestamp();
+                    self.save();
+                }
+            }
+            Message::DeleteNote(id) => {
+                self.data.notes.retain(|n| n.id != id);
+                if self.active_note_id.as_deref() == Some(id.as_str()) {
+                    self.active_note_id = None;
+                    self.note_title_input.clear();
+                    self.note_content_input = text_editor::Content::new();
+                }
+                self.save();
+            }
         }
         if self.pending_save {
             self.pending_save = false;
@@ -1296,6 +1388,7 @@ impl BoardmarkApp {
                 ViewMode::Calendar => views::calendar_view::view(self),
             },
             WorkspaceSection::Bookmarks => views::bookmark_manager::view(self),
+            WorkspaceSection::Notes => views::notes_view::view(self),
             WorkspaceSection::Projects => views::projects_view::view(self),
         };
 
@@ -1325,6 +1418,11 @@ impl BoardmarkApp {
             .padding([6, 12])
             .on_press(Message::SwitchSection(WorkspaceSection::Bookmarks));
 
+        let nav_notes = button(text("Ghi chú").size(14))
+            .style(theme::dark_header_button(self.active_section == WorkspaceSection::Notes))
+            .padding([6, 12])
+            .on_press(Message::SwitchSection(WorkspaceSection::Notes));
+
         let nav_projects = button(text("Dự án & Bảng").size(14))
             .style(theme::dark_header_button(self.active_section == WorkspaceSection::Projects))
             .padding([6, 12])
@@ -1350,6 +1448,7 @@ impl BoardmarkApp {
             brand,
             nav_kanban,
             nav_bookmarks,
+            nav_notes,
             nav_projects,
             iced::widget::horizontal_space(),
             cmd_btn,

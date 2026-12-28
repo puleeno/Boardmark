@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use chrono::{Datelike, Local, Utc};
 use iced::widget::{button, column, container, mouse_area, row, stack, text, text_editor};
@@ -21,7 +22,7 @@ use crate::models::kanban::{
     PROJECT_COLORS,
 };
 use crate::i18n::{self, Lang};
-use crate::search::SearchEngine;
+use crate::search::{SearchEngine, SearchResults};
 use crate::storage::{self, UserProfile, WorkspaceData};
 use crate::theme;
 use crate::views;
@@ -176,10 +177,12 @@ pub struct LightboxState {
 }
 
 /// Trạng thái cache ảnh thumbnail (download từ URL Catbox).
+/// Lưu `Handle` (Arc-based) thay vì Vec<u8> để clone rẻ mỗi frame và giữ
+/// nguyên image id — tránh iced decode/upload lại texture liên tục.
 #[derive(Debug, Clone)]
 pub enum AttachmentImageState {
     Loading,
-    Ready(Vec<u8>),
+    Ready(iced::widget::image::Handle),
     Failed,
 }
 
@@ -391,9 +394,47 @@ pub struct BoardmarkApp {
     pub pending_uploads: Vec<PendingUpload>,
     pub attachment_images: HashMap<String, AttachmentImageState>,
     pub lightbox: Option<LightboxState>,
+    /// Chỉ scan lại danh sách URL ảnh khi data attachment thay đổi —
+    /// trước đây hàm ensure chạy sau MỌI message (kể cả mouse move).
+    attachments_dirty: bool,
 
-    // Full-text search index (rebuilt on every data change)
-    pub search_engine: SearchEngine,
+    // Performance: debounce save + reindex search ngoài UI thread
+    /// Đánh dấu cần reindex; task nền rebuild engine rồi báo lại.
+    search_dirty: bool,
+    search_running: bool,
+    /// Save Turso được gom qua debounce 400ms thay vì mỗi mutation một lần.
+    save_debounce_armed: bool,
+    pending_turso_data: Option<WorkspaceData>,
+    /// Giới hạn số card render mỗi cột — click "Show more" để tăng dần.
+    pub list_card_limits: HashMap<String, usize>,
+
+    // Full-text search index (rebuilt on data change, off the UI thread)
+    pub search_engine: SharedSearchEngine,
+}
+
+/// SearchEngine được chia sẻ giữa UI thread và task reindex chạy nền —
+/// reindex toàn bộ index với data lớn đủ nặng để phải đưa ra khỏi UI thread.
+#[derive(Clone)]
+pub struct SharedSearchEngine(pub Arc<Mutex<SearchEngine>>);
+
+impl SharedSearchEngine {
+    pub fn new(engine: SearchEngine) -> Self {
+        Self(Arc::new(Mutex::new(engine)))
+    }
+
+    /// Tra cứu với cache theo query — rẻ khi được gọi mỗi frame.
+    pub fn search(&self, query: &str) -> Arc<SearchResults> {
+        self.0
+            .lock()
+            .map(|e| e.search(query))
+            .unwrap_or_else(|_| Arc::new(SearchResults::default()))
+    }
+}
+
+impl std::fmt::Debug for SharedSearchEngine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SharedSearchEngine").finish()
+    }
 }
 
 fn copy_to_clipboard(text: &str) {
@@ -452,6 +493,7 @@ pub enum Message {
     MoveCardToList(String, String),
     DeleteCard(String),
     ArchiveCard(String),
+    ShowMoreListCards(String),
 
     // Card Detail Modal
     CardTitleChanged(String),
@@ -536,6 +578,10 @@ pub enum Message {
     TursoSaved(Result<storage::SyncReport, String>),
     SyncNow,
     SyncTick,
+    /// Debounce 400ms sau mutation cuối cùng → flush save_to_turso.
+    SaveDebounceElapsed,
+    /// SearchEngine mới được rebuild xong trên thread nền.
+    SearchReindexed(SharedSearchEngine),
     WindowEvent(iced::window::Event),
     ImportTrelloFile,
     TrelloFilePicked(Option<String>),
@@ -706,11 +752,22 @@ impl BoardmarkApp {
             pending_uploads: Vec::new(),
             attachment_images: HashMap::new(),
             lightbox: None,
+            attachments_dirty: true,
 
-            search_engine: SearchEngine::new(),
+            search_dirty: false,
+            search_running: false,
+            save_debounce_armed: false,
+            pending_turso_data: None,
+            list_card_limits: HashMap::new(),
+
+            search_engine: SharedSearchEngine::new(SearchEngine::new()),
         };
         storage::ensure_account_types(&mut app.data);
-        app.search_engine.reindex(&app.data);
+        {
+            let mut engine = SearchEngine::new();
+            engine.reindex(&app.data);
+            app.search_engine = SharedSearchEngine::new(engine);
+        }
 
         (app, Task::perform(storage::load_from_turso(), Message::TursoLoaded))
     }
@@ -752,11 +809,9 @@ impl BoardmarkApp {
     }
 
     fn save(&mut self) {
-        // Skip the (relatively expensive) search reindex while a drag is in
-        // progress; it runs on the first save after the drag ends.
-        if !self.drag_active {
-            self.search_engine.reindex(&self.data);
-        }
+        // Reindex chạy nền (xem tail của update) — đánh dấu dirty thay vì
+        // rebuild tantivy index ngay trên UI thread sau mỗi mutation.
+        self.search_dirty = true;
         self.pending_save = true;
     }
 
@@ -785,6 +840,7 @@ impl BoardmarkApp {
 
     /// Thêm attachment vào đúng entity/form tương ứng với `target`.
     fn add_attachment_to_target(&mut self, target: &AttachmentTarget, att: Attachment) {
+        self.attachments_dirty = true;
         match target {
             AttachmentTarget::Card(id) => {
                 if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == id) {
@@ -822,6 +878,7 @@ impl BoardmarkApp {
 
     /// Xóa attachment khỏi entity/form tương ứng với `target`.
     fn remove_attachment_from_target(&mut self, target: &AttachmentTarget, att_id: &str) {
+        self.attachments_dirty = true;
         match target {
             AttachmentTarget::Card(id) => {
                 if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == id) {
@@ -862,6 +919,12 @@ impl BoardmarkApp {
     /// Đảm bảo mọi URL attachment đều có trong cache ảnh; tải những cái còn thiếu.
     /// Gọi ở cuối `update` để không bỏ sót attachment mới sync về.
     fn ensure_attachment_images_loaded(&mut self) -> Task<Message> {
+        // Chỉ scan khi attachment thay đổi — trước đây hàm này duyệt toàn bộ
+        // cards/notes/accounts/... sau MỌI message (kể cả mouse move).
+        if !self.attachments_dirty {
+            return Task::none();
+        }
+        self.attachments_dirty = false;
         let mut urls: Vec<String> = Vec::new();
         for card in &self.data.cards {
             urls.extend(card.attachments.iter().map(|a| a.url.clone()));
@@ -2164,7 +2227,14 @@ impl BoardmarkApp {
                 remote_data.dark_mode = self.data.dark_mode;
                 remote_data.language = self.data.language.clone();
                 self.data = remote_data;
-                self.search_engine.reindex(&self.data);
+                // Reindex + rescan ảnh chạy nền qua dirty flags trong tail.
+                self.search_dirty = true;
+                self.attachments_dirty = true;
+                // Nếu còn mutation chưa flush (debounce), push lại state sau
+                // merge để không mất thay đổi local.
+                if self.pending_save {
+                    self.pending_turso_data = Some(self.data.clone());
+                }
                 self.sync_status = Some(SyncStatus {
                     kind: SyncKind::Info,
                     text: i18n::tr(self.lang(), "Synced with Turso"),
@@ -2729,6 +2799,23 @@ impl BoardmarkApp {
                 let _ = open::that(url);
             }
 
+            // Performance: debounce save + reindex nền
+            Message::SaveDebounceElapsed => {
+                self.save_debounce_armed = false;
+                if self.pending_save {
+                    self.pending_save = false;
+                    // Clone data tại đây (1 lần/burst) thay vì mỗi mutation.
+                    self.pending_turso_data = Some(self.data.clone());
+                }
+            }
+            Message::SearchReindexed(engine) => {
+                self.search_engine = engine;
+                self.search_running = false;
+            }
+            Message::ShowMoreListCards(list_id) => {
+                *self.list_card_limits.entry(list_id).or_insert(100) += 100;
+            }
+
             // Attachments (Catbox uploads)
             Message::PickAttachments(target) => {
                 return Task::perform(
@@ -2786,8 +2873,13 @@ impl BoardmarkApp {
             Message::AttachmentImageLoaded(url, result) => {
                 match result {
                     Ok(bytes) => {
-                        self.attachment_images
-                            .insert(url, AttachmentImageState::Ready(bytes));
+                        // Handle là Arc — clone rẻ, iced giữ nguyên texture id.
+                        self.attachment_images.insert(
+                            url,
+                            AttachmentImageState::Ready(
+                                iced::widget::image::Handle::from_bytes(bytes),
+                            ),
+                        );
                     }
                     Err(_) => {
                         self.attachment_images
@@ -2823,19 +2915,48 @@ impl BoardmarkApp {
             Message::AttachmentViewerInteract => {}
         }
         let mut tasks = Vec::new();
-        if self.pending_save {
-            self.pending_save = false;
+
+        // Debounce save_to_turso: gom burst mutation (gõ phím, kéo thả) thành
+        // 1 lần clone+serialize+push sau 400ms yên tĩnh, thay vì mỗi message.
+        if self.pending_save && !self.save_debounce_armed {
+            self.save_debounce_armed = true;
+            tasks.push(Task::perform(
+                async {
+                    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                },
+                |_| Message::SaveDebounceElapsed,
+            ));
+        }
+        if let Some(data) = self.pending_turso_data.take() {
             self.sync_busy = true;
             self.sync_status = Some(SyncStatus {
                 kind: SyncKind::Warning,
                 text: i18n::tr(self.lang(), "Saving changes…"),
             });
-            let data = self.data.clone();
             tasks.push(Task::perform(
                 storage::save_to_turso(data),
                 Message::TursoSaved,
             ));
         }
+
+        // Reindex tantivy trên thread nền — trước đây rebuild toàn bộ index
+        // đồng bộ trên UI thread sau mỗi mutation.
+        if self.search_dirty && !self.search_running && !self.drag_active {
+            self.search_running = true;
+            // Clear ngay khi spawn — mutation trong lúc reindex sẽ set lại
+            // dirty qua save() và trigger thêm một lượt sau.
+            self.search_dirty = false;
+            let data = self.data.clone();
+            tasks.push(Task::perform(
+                async move {
+                    let mut engine = SearchEngine::new();
+                    engine.reindex(&data);
+                    SharedSearchEngine::new(engine)
+                },
+                Message::SearchReindexed,
+            ));
+        }
+
         tasks.push(self.ensure_attachment_images_loaded());
         Task::batch(tasks)
     }
@@ -2847,6 +2968,14 @@ impl BoardmarkApp {
         } else {
             Some(self.search_engine.search(q))
         };
+        // Set list archived một lần thay vì scan lists cho mỗi card mỗi frame.
+        let archived_lists: std::collections::HashSet<&str> = self
+            .data
+            .lists
+            .iter()
+            .filter(|l| l.archived)
+            .map(|l| l.id.as_str())
+            .collect();
         self.data
             .cards
             .iter()
@@ -2858,12 +2987,7 @@ impl BoardmarkApp {
                     return false;
                 }
                 // Cards inside an archived list are hidden along with it.
-                if self
-                    .data
-                    .lists
-                    .iter()
-                    .any(|l| l.id == c.list_id && l.archived)
-                {
+                if archived_lists.contains(c.list_id.as_str()) {
                     return false;
                 }
                 if let Some(r) = &results {

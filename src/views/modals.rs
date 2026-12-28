@@ -454,10 +454,9 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         .attachments
         .first()
         .and_then(|a| match app.attachment_images.get(&a.url) {
-            Some(crate::app::AttachmentImageState::Ready(bytes)) => {
-                let handle = iced::widget::image::Handle::from_bytes(bytes.clone());
+            Some(crate::app::AttachmentImageState::Ready(handle)) => {
                 Some(
-                    iced::widget::image::Image::new(handle)
+                    iced::widget::image::Image::new(handle.clone())
                         .width(Length::Fill)
                         .height(Length::Fixed(180.0))
                         .content_fit(iced::ContentFit::Cover)

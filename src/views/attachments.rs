@@ -29,9 +29,8 @@ fn thumbnail<'a>(
 ) -> Element<'a, Message> {
     let viewer_msg = Message::OpenAttachmentViewer(attachments.to_vec(), index);
     let image_el: Element<'_, Message> = match app.attachment_images.get(&att.url) {
-        Some(AttachmentImageState::Ready(bytes)) => {
-            let handle = iced::widget::image::Handle::from_bytes(bytes.clone());
-            iced::widget::image::Image::new(handle)
+        Some(AttachmentImageState::Ready(handle)) => {
+            iced::widget::image::Image::new(handle.clone())
                 .width(Length::Fixed(120.0))
                 .height(Length::Fixed(90.0))
                 .content_fit(iced::ContentFit::Cover)

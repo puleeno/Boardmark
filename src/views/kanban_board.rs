@@ -171,9 +171,33 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .spacing(6)
         .align_y(Alignment::Center);
 
+        // Cap số card render mỗi cột — list hàng nghìn card vẫn scroll mượt;
+        // "Show more" tăng dần theo list_card_limits.
+        let limit = app
+            .list_card_limits
+            .get(&list.id)
+            .copied()
+            .unwrap_or(100);
+        let total = cards.len();
+        let visible = &cards[..total.min(limit)];
+
         let mut cards_col = column![].spacing(10);
-        for card in cards {
+        for &card in visible {
             cards_col = cards_col.push(view_card_item(app, card));
+        }
+        if total > limit {
+            let remaining = total - limit;
+            cards_col = cards_col.push(
+                button(
+                    text(i18n::trf(lang, "Show {0} more", &[&remaining.to_string()]))
+                        .size(12)
+                        .color(theme::accent_text()),
+                )
+                .style(theme::ghost_button)
+                .width(Length::Fill)
+                .padding([8, 12])
+                .on_press(Message::ShowMoreListCards(list.id.clone())),
+            );
         }
 
         let add_card_area: Element<'_, Message> =
@@ -532,10 +556,9 @@ fn card_visual<'a>(
         .attachments
         .first()
         .and_then(|a| match app.attachment_images.get(&a.url) {
-            Some(crate::app::AttachmentImageState::Ready(bytes)) => {
-                let handle = iced::widget::image::Handle::from_bytes(bytes.clone());
+            Some(crate::app::AttachmentImageState::Ready(handle)) => {
                 Some(
-                    iced::widget::image::Image::new(handle)
+                    iced::widget::image::Image::new(handle.clone())
                         .width(Length::Fill)
                         .height(Length::Fixed(110.0))
                         .content_fit(iced::ContentFit::Cover)

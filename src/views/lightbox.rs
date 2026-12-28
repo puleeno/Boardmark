@@ -36,11 +36,10 @@ pub fn view<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
 
     // Ảnh full-size lấy từ cache thumbnail đã tải; chưa có thì hiện placeholder.
     let image_area: Element<'a, Message> = match app.attachment_images.get(&att.url) {
-        Some(AttachmentImageState::Ready(bytes)) => {
-            let handle = image::Handle::from_bytes(bytes.clone());
+        Some(AttachmentImageState::Ready(handle)) => {
             mouse_area(
                 container(
-                    image::Image::new(handle)
+                    image::Image::new(handle.clone())
                         .width(Length::Fill)
                         .height(Length::Fill)
                         .content_fit(iced::ContentFit::Contain),

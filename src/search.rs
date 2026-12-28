@@ -1,7 +1,9 @@
 //! Tantivy-powered full-text search across cards, bookmarks and notes.
 //! The index lives in RAM and is rebuilt whenever workspace data changes.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use tantivy::collector::DocSetCollector;
 use tantivy::query::{BooleanQuery, Occur, Query, RegexQuery};
@@ -30,6 +32,9 @@ pub struct SearchEngine {
     body_field: Field,
     index: Index,
     reader: Option<IndexReader>,
+    /// Cache kết quả của query gần nhất — search() được gọi mỗi frame nên
+    /// phải tránh chạy RegexQuery lặp lại khi query không đổi.
+    cache: RefCell<Option<(String, Arc<SearchResults>)>>,
 }
 
 impl SearchEngine {
@@ -50,6 +55,7 @@ impl SearchEngine {
             body_field,
             index,
             reader,
+            cache: RefCell::new(None),
         }
     }
 
@@ -228,7 +234,22 @@ impl SearchEngine {
     /// alphanumeric terms (mirroring the index tokenizer), each term becomes
     /// a `.*term.*` regex over the title and body fields, and every term must
     /// match somewhere — so partial words like "rus" find "rust".
-    pub fn search(&self, query: &str) -> SearchResults {
+    ///
+    /// Kết quả được cache theo query — gọi lại với cùng query chỉ tốn một
+    /// Arc clone thay vì chạy lại RegexQuery (hàm này được gọi mỗi frame).
+    pub fn search(&self, query: &str) -> Arc<SearchResults> {
+        let q = query.trim();
+        if let Some((cached_q, cached)) = self.cache.borrow().as_ref() {
+            if cached_q == q {
+                return cached.clone();
+            }
+        }
+        let result = Arc::new(self.search_uncached(q));
+        *self.cache.borrow_mut() = Some((q.to_string(), result.clone()));
+        result
+    }
+
+    fn search_uncached(&self, query: &str) -> SearchResults {
         let mut out = SearchResults::default();
         let terms: Vec<String> = query
             .split(|c: char| !c.is_alphanumeric())

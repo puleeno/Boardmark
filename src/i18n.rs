@@ -189,6 +189,7 @@ fn vi(key: &str) -> Option<&'static str> {
         "Import Trello" => "Import Trello",
         "New project" => "Tạo dự án",
         "{0} cards" => "{0} thẻ",
+        "Show {0} more" => "Hiện thêm {0}",
         "No projects yet." => "Chưa có dự án nào.",
         "Create a project to attach to your Kanban cards." => {
             "Tạo dự án để gắn vào các thẻ Kanban của bạn."

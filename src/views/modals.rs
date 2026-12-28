@@ -1,9 +1,10 @@
 use iced::widget::{button, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Color, Element, Length};
 
-use crate::app::{ActiveModal, BoardmarkApp, Message};
+use crate::app::{ActiveModal, BoardmarkApp, ContactField, Message};
 use crate::i18n::{self, Lang};
 use crate::models::bookmark::{BookmarkContentType, COLLECTION_COLORS};
+use crate::models::contact::{CONTACT_COLORS, CONTACT_GROUPS};
 use crate::models::kanban::{
     BACKGROUND_PRESETS, BOARD_LABELS, BackgroundType, COVER_COLOR_PRESETS, PROJECT_COLORS,
     CardPriority,
@@ -48,6 +49,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         ActiveModal::ProjectForm(proj_id) => view_project_modal(app, proj_id.as_deref()),
         ActiveModal::ArchivedCards => view_archived_modal(app),
         ActiveModal::ListForm(list_id) => view_list_form(app, list_id),
+        ActiveModal::ContactForm(contact_id) => view_contact_form(app, contact_id.as_deref()),
         ActiveModal::CardMenu(card_id) => view_card_menu(app, card_id),
         ActiveModal::BookmarkMenu(bm_id) => view_bookmark_menu(app, bm_id),
         ActiveModal::NoteMenu(note_id) => view_note_menu(app, note_id),
@@ -867,6 +869,223 @@ fn view_list_form<'a>(app: &'a BoardmarkApp, list_id: &'a str) -> Element<'a, Me
     .into()
 }
 
+fn contact_field<'a>(
+    label: String,
+    placeholder: String,
+    value: &'a str,
+    field: ContactField,
+) -> Element<'a, Message> {
+    column![
+        field_label(label),
+        styled_input(placeholder, value, move |v| {
+            Message::ContactFieldChanged(field, v)
+        }),
+    ]
+    .spacing(6)
+    .width(Length::Fill)
+    .into()
+}
+
+fn view_contact_form<'a>(app: &'a BoardmarkApp, contact_id: Option<&'a str>) -> Element<'a, Message> {
+    let lang = app.lang();
+    let title_str = if contact_id.is_some() {
+        i18n::tr(lang, "Edit contact")
+    } else {
+        i18n::tr(lang, "New contact")
+    };
+    let i = &app.contact_inputs;
+
+    let name_field = contact_field(
+        i18n::tr(lang, "Full name"),
+        i18n::tr(lang, "Full name..."),
+        &i.name,
+        ContactField::Name,
+    );
+    let nickname_field = contact_field(
+        i18n::tr(lang, "Nickname"),
+        i18n::tr(lang, "Nickname..."),
+        &i.nickname,
+        ContactField::Nickname,
+    );
+    let company_field = contact_field(
+        i18n::tr(lang, "Company"),
+        i18n::tr(lang, "Company..."),
+        &i.company,
+        ContactField::Company,
+    );
+    let address_field = contact_field(
+        i18n::tr(lang, "Address"),
+        i18n::tr(lang, "Address..."),
+        &i.address,
+        ContactField::Address,
+    );
+    let phone_field = contact_field(
+        i18n::tr(lang, "Phone"),
+        i18n::tr(lang, "Phone number..."),
+        &i.phone,
+        ContactField::Phone,
+    );
+    let facebook_field = contact_field(
+        i18n::tr(lang, "Facebook"),
+        i18n::tr(lang, "Facebook username or URL..."),
+        &i.facebook,
+        ContactField::Facebook,
+    );
+    let telegram_field = contact_field(
+        i18n::tr(lang, "Telegram"),
+        i18n::tr(lang, "@username..."),
+        &i.telegram,
+        ContactField::Telegram,
+    );
+    let zalo_field = contact_field(
+        i18n::tr(lang, "Zalo"),
+        i18n::tr(lang, "Phone or @username..."),
+        &i.zalo,
+        ContactField::Zalo,
+    );
+    let whatsapp_field = contact_field(
+        i18n::tr(lang, "WhatsApp"),
+        i18n::tr(lang, "Phone number..."),
+        &i.whatsapp,
+        ContactField::Whatsapp,
+    );
+    let instagram_field = contact_field(
+        i18n::tr(lang, "Instagram"),
+        i18n::tr(lang, "@username..."),
+        &i.instagram,
+        ContactField::Instagram,
+    );
+    let twitter_field = contact_field(
+        i18n::tr(lang, "Twitter / X"),
+        i18n::tr(lang, "@username..."),
+        &i.twitter,
+        ContactField::Twitter,
+    );
+
+    let mut group_row = row![].spacing(6);
+    for &(key, label_key) in CONTACT_GROUPS {
+        let active = i.group == key;
+        group_row = group_row.push(
+            button(text(i18n::tr(lang, label_key)).size(12))
+                .style(theme::chip(active))
+                .padding([6, 11])
+                .on_press(Message::ContactFieldChanged(
+                    ContactField::Group,
+                    key.to_string(),
+                )),
+        );
+    }
+
+    let favorite_btn = button(
+        row![
+            crate::icons::pin(
+                13.0,
+                if i.favorite {
+                    Color::WHITE
+                } else {
+                    theme::text_secondary()
+                },
+            ),
+            text(i18n::tr(
+                lang,
+                if i.favorite { "Unfavorite" } else { "Favorite" },
+            ))
+            .size(12)
+            .color(if i.favorite {
+                Color::WHITE
+            } else {
+                theme::text_secondary()
+            }),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    )
+    .style(theme::chip(i.favorite))
+    .padding([6, 11])
+    .on_press(Message::ContactFavoriteToggled);
+
+    let mut color_row = row![].spacing(9);
+    for &c in CONTACT_COLORS {
+        let active = i.color == c;
+        let col = theme::hex_to_color(c);
+        color_row = color_row.push(
+            button(text(if active { "✓" } else { " " }).size(12).color(Color::WHITE))
+                .style(move |_t, _s| button::Style {
+                    background: Some(iced::Background::Color(col)),
+                    text_color: Color::WHITE,
+                    border: iced::Border {
+                        radius: 999.0.into(),
+                        width: if active { 2.0 } else { 0.0 },
+                        color: theme::accent(),
+                    },
+                    shadow: iced::Shadow::default(),
+                })
+                .width(Length::Fixed(30.0))
+                .height(Length::Fixed(30.0))
+                .on_press(Message::ContactFieldChanged(
+                    ContactField::Color,
+                    c.to_string(),
+                )),
+        );
+    }
+
+    let footer = if let Some(id) = contact_id {
+        row![
+            button(
+                row![
+                    crate::icons::trash(13.0, Color::WHITE),
+                    text(i18n::tr(lang, "Delete")).size(12).color(Color::WHITE),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .style(theme::danger_button)
+            .padding([10, 14])
+            .on_press(Message::DeleteContact(id.to_string())),
+            iced::widget::horizontal_space(),
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
+                .style(theme::ghost_button)
+                .padding([10, 15])
+                .on_press(Message::CloseModal),
+            button(text(i18n::tr(lang, "Save changes")).size(13).color(Color::WHITE))
+                .style(theme::primary_button)
+                .padding([10, 18])
+                .on_press(Message::SaveContact),
+        ]
+        .spacing(10)
+    } else {
+        row![
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
+                .style(theme::ghost_button)
+                .padding([10, 15])
+                .on_press(Message::CloseModal),
+            iced::widget::horizontal_space(),
+            button(text(i18n::tr(lang, "Save contact")).size(13).color(Color::WHITE))
+                .style(theme::primary_button)
+                .padding([10, 18])
+                .on_press(Message::SaveContact),
+        ]
+        .spacing(10)
+    };
+
+    column![
+        modal_header(lang, title_str),
+        row![name_field, nickname_field].spacing(12),
+        row![company_field, address_field].spacing(12),
+        row![phone_field, facebook_field].spacing(12),
+        row![telegram_field, zalo_field].spacing(12),
+        row![whatsapp_field, instagram_field].spacing(12),
+        twitter_field,
+        column![field_label(i18n::tr(lang, "Group")), group_row.wrap()].spacing(8),
+        favorite_btn,
+        column![field_label(i18n::tr(lang, "Color")), color_row.wrap()].spacing(8),
+        footer,
+    ]
+    .spacing(14)
+    .padding(24)
+    .into()
+}
+
 fn view_archived_modal(app: &BoardmarkApp) -> Element<'_, Message> {
     let lang = app.lang();
     let mut cards: Vec<_> = app
@@ -1340,10 +1559,37 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
         }
     }
 
+    for contact in app.data.contacts.iter().filter(|c| !c.archived) {
+        if search_hits
+            .as_ref()
+            .map(|r| r.contacts.contains(&contact.id))
+            .unwrap_or(true)
+        {
+            results = results.push(
+                button(
+                    row![
+                        crate::icons::users(14.0, theme::accent_text()),
+                        text(i18n::trf(lang, "Contact: {0}", &[&contact.name]))
+                            .size(13)
+                            .color(theme::text_primary()),
+                    ]
+                    .spacing(9)
+                    .align_y(Alignment::Center),
+                )
+                .style(theme::ghost_button)
+                .width(Length::Fill)
+                .padding([9, 12])
+                .on_press(Message::OpenModal(ActiveModal::ContactForm(Some(
+                    contact.id.clone(),
+                )))),
+            );
+        }
+    }
+
     column![
         modal_header(lang, i18n::tr(lang, "Quick search")),
         styled_input(
-            i18n::tr(lang, "Type to search cards, bookmarks, notes, projects..."),
+            i18n::tr(lang, "Type to search cards, bookmarks, notes, projects, contacts..."),
             &app.command_query,
             Message::CommandQueryChanged,
         ),

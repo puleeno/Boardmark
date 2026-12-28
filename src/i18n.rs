@@ -278,14 +278,54 @@ fn vi(key: &str) -> Option<&'static str> {
         "Project name..." => "Tên dự án...",
         "Project description..." => "Mô tả...",
 
+        // ---- Contacts ----
+        "Contacts" => "Danh bạ",
+        "Contact" => "Liên hệ",
+        "New contact" => "Thêm liên hệ",
+        "Edit contact" => "Sửa liên hệ",
+        "Save contact" => "Lưu liên hệ",
+        "Contact: {0}" => "Liên hệ: {0}",
+        "Search contacts..." => "Tìm liên hệ...",
+        "No contacts yet." => "Chưa có liên hệ nào.",
+        "No contacts match your search." => "Không có liên hệ nào khớp tìm kiếm.",
+        "Create first contact" => "Tạo liên hệ đầu tiên",
+        "All the ways to reach someone, in one place" => {
+            "Mọi cách liên lạc với một người, ở một nơi"
+        }
+        "Full name" => "Họ và tên",
+        "Full name..." => "Họ và tên...",
+        "Nickname" => "Biệt danh",
+        "Nickname..." => "Biệt danh...",
+        "Company" => "Công ty",
+        "Company..." => "Tên công ty...",
+        "Address" => "Địa chỉ",
+        "Address..." => "Địa chỉ...",
+        "Phone" => "Điện thoại",
+        "Phone number..." => "Số điện thoại...",
+        "Facebook" => "Facebook",
+        "Facebook username or URL..." => "Username hoặc URL Facebook...",
+        "Telegram" => "Telegram",
+        "@username..." => "@username...",
+        "Zalo" => "Zalo",
+        "Phone or @username..." => "Số điện thoại hoặc @username...",
+        "WhatsApp" => "WhatsApp",
+        "Instagram" => "Instagram",
+        "Twitter / X" => "Twitter / X",
+        "No contact methods yet." => "Chưa có phương thức liên lạc nào.",
+        "Group" => "Nhóm",
+        "Family" => "Gia đình",
+        "Partner" => "Đối tác",
+        "Friend" => "Bạn bè",
+        "Other" => "Khác",
+
         // ---- Command palette ----
         "Quick search" => "Tìm kiếm nhanh",
         "Card: {0}" => "Thẻ: {0}",
         "Bookmark: {0} ({1})" => "Dấu trang: {0} ({1})",
         "Note: {0}" => "Ghi chú: {0}",
         "Project: {0}" => "Dự án: {0}",
-        "Type to search cards, bookmarks, notes, projects..." => {
-            "Gõ để tìm thẻ, dấu trang, ghi chú, dự án..."
+        "Type to search cards, bookmarks, notes, projects, contacts..." => {
+            "Gõ để tìm thẻ, dấu trang, ghi chú, dự án, liên hệ..."
         }
 
         // ---- Trello import ----

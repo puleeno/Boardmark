@@ -18,6 +18,7 @@ pub struct SearchResults {
     pub bookmarks: HashSet<String>,
     pub notes: HashSet<String>,
     pub projects: HashSet<String>,
+    pub contacts: HashSet<String>,
 }
 
 pub struct SearchEngine {
@@ -152,6 +153,30 @@ impl SearchEngine {
             ));
         }
 
+        for contact in &data.contacts {
+            let body = format!(
+                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                contact.nickname,
+                contact.company,
+                contact.address,
+                contact.phone,
+                contact.facebook,
+                contact.telegram,
+                contact.zalo,
+                contact.whatsapp,
+                contact.instagram,
+                contact.twitter,
+            );
+            let title = normalize_text(&contact.name);
+            let body = normalize_text(&body);
+            let _ = writer.add_document(doc!(
+                self.kind_field => "contact",
+                self.id_field => contact.id.as_str(),
+                self.title_field => title.as_str(),
+                self.body_field => body.as_str(),
+            ));
+        }
+
         if writer.commit().is_err() {
             return;
         }
@@ -225,6 +250,7 @@ impl SearchEngine {
                 "bookmark" => &mut out.bookmarks,
                 "note" => &mut out.notes,
                 "project" => &mut out.projects,
+                "contact" => &mut out.contacts,
                 _ => continue,
             };
             set.insert(id.to_string());

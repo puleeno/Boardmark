@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::models::bookmark::{Bookmark, BookmarkCollection, BookmarkContentType};
+use crate::models::contact::Contact;
 use crate::models::kanban::{
     BackgroundType, Board, BoardCard, BoardList, CardComment, CardPriority, ChecklistItem,
     Project,
@@ -34,6 +35,8 @@ pub struct WorkspaceData {
     pub bookmarks: Vec<Bookmark>,
     #[serde(default)]
     pub notes: Vec<Note>,
+    #[serde(default)]
+    pub contacts: Vec<Contact>,
     #[serde(default = "default_dark_mode")]
     pub dark_mode: bool,
     #[serde(default = "default_language")]
@@ -371,6 +374,28 @@ impl WorkspaceData {
             },
         ];
 
+        let contacts = vec![Contact {
+            id: Uuid::new_v4().to_string(),
+            owner_id: uid.to_string(),
+            name: "Nguyễn Văn An".to_string(),
+            nickname: "An".to_string(),
+            company: "Công ty ABC".to_string(),
+            address: "123 Nguyễn Huệ, Quận 1, TP.HCM".to_string(),
+            phone: "0901234567".to_string(),
+            facebook: "an.nguyen".to_string(),
+            telegram: "an_nguyen".to_string(),
+            zalo: "0901234567".to_string(),
+            whatsapp: "+84901234567".to_string(),
+            instagram: "an.nguyen".to_string(),
+            twitter: "annguyen".to_string(),
+            color: "#1D63D8".to_string(),
+            group: "partner".to_string(),
+            favorite: true,
+            archived: false,
+            created_at: now,
+            updated_at: now,
+        }];
+
         Self {
             user: Some(UserProfile {
                 uid: uid.to_string(),
@@ -386,6 +411,7 @@ impl WorkspaceData {
             collections,
             bookmarks,
             notes,
+            contacts,
             dark_mode: true,
             language: "en".to_string(),
         }
@@ -560,6 +586,7 @@ fn empty_workspace() -> WorkspaceData {
         collections: Vec::new(),
         bookmarks: Vec::new(),
         notes: Vec::new(),
+        contacts: Vec::new(),
         dark_mode: true,
         language: "en".to_string(),
     }
@@ -622,6 +649,9 @@ fn local_items(data: &WorkspaceData) -> Result<Vec<SyncItem>, String> {
     for note in &data.notes {
         items.push(entity_item("note", note)?);
     }
+    for contact in &data.contacts {
+        items.push(entity_item("contact", contact)?);
+    }
 
     let max_ts = data
         .projects
@@ -635,6 +665,7 @@ fn local_items(data: &WorkspaceData) -> Result<Vec<SyncItem>, String> {
         .chain(data.collections.iter().map(|c| c.updated_at))
         .chain(data.bookmarks.iter().map(|b| b.updated_at))
         .chain(data.notes.iter().map(|n| n.updated_at))
+        .chain(data.contacts.iter().map(|c| c.updated_at))
         .max()
         .unwrap_or(0);
 
@@ -678,6 +709,9 @@ fn items_to_workspace(items: &[SyncItem]) -> Result<WorkspaceData, String> {
                 serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
             ),
             "note" => data.notes.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "contact" => data.contacts.push(
                 serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
             ),
             "user" => {

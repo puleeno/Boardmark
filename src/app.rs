@@ -1,12 +1,15 @@
 use chrono::{Datelike, Local, Utc};
 use iced::widget::{button, column, container, mouse_area, row, stack, text, text_editor};
-use iced::{Alignment, Color, Element, Length, Point, Subscription, Task};
+use iced::{Alignment, Element, Length, Point, Subscription, Task};
+#[cfg(target_os = "windows")]
+use iced::Color;
 use uuid::Uuid;
 
 use crate::models::bookmark::{
     extract_domain, normalize_tags, sanitize_http_url, Bookmark, BookmarkCollection,
     BookmarkContentType, BookmarkSortMode, COLLECTION_COLORS,
 };
+use crate::models::contact::{Contact, CONTACT_COLORS};
 use crate::models::kanban::{
     BackgroundType, Board, BoardCard, BoardList, CardComment, CardFilters,
     CardPriority, ChecklistItem, Project, ViewMode, WorkspaceSection,
@@ -33,6 +36,44 @@ pub enum ActiveModal {
     NoteMenu(String),
     CommandPalette,
     TrelloImport,
+    ContactForm(Option<String>), // None = create, Some(id) = edit
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContactField {
+    Name,
+    Nickname,
+    Company,
+    Address,
+    Phone,
+    Facebook,
+    Telegram,
+    Zalo,
+    Whatsapp,
+    Instagram,
+    Twitter,
+    Color,
+    Group,
+}
+
+/// Toàn bộ input của form danh bạ — 12 trường nên gom vào một struct
+/// thay vì mỗi field một message riêng.
+#[derive(Debug, Clone, Default)]
+pub struct ContactInputs {
+    pub name: String,
+    pub nickname: String,
+    pub company: String,
+    pub address: String,
+    pub phone: String,
+    pub facebook: String,
+    pub telegram: String,
+    pub zalo: String,
+    pub whatsapp: String,
+    pub instagram: String,
+    pub twitter: String,
+    pub color: String,
+    pub group: String,
+    pub favorite: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -188,6 +229,10 @@ pub struct BoardmarkApp {
     pub note_title_input: String,
     pub note_content_input: text_editor::Content,
 
+    // Contacts
+    pub contact_query: String,
+    pub contact_inputs: ContactInputs,
+
     // Full-text search index (rebuilt on every data change)
     pub search_engine: SearchEngine,
 }
@@ -204,8 +249,12 @@ pub enum Message {
 
     // Window chrome (custom titlebar)
     TitlebarDrag,
+    // Chỉ được tạo trên Windows (custom titlebar); stub trên macOS.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     CloseWindow,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     MinimizeWindow,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     MaximizeWindow,
 
     // Navigation
@@ -331,6 +380,15 @@ pub enum Message {
     NoteContentAction(text_editor::Action),
     ToggleNotePin(String),
     DeleteNote(String),
+
+    // Contacts
+    ContactQueryChanged(String),
+    ContactFieldChanged(ContactField, String),
+    SaveContact,
+    DeleteContact(String),
+    ToggleContactFavorite(String),
+    ContactFavoriteToggled,
+    OpenExternalUrl(String),
 }
 
 impl BoardmarkApp {
@@ -417,6 +475,13 @@ impl BoardmarkApp {
             note_search: String::new(),
             note_title_input: String::new(),
             note_content_input: text_editor::Content::new(),
+
+            contact_query: String::new(),
+            contact_inputs: ContactInputs {
+                color: CONTACT_COLORS[0].to_string(),
+                group: "other".to_string(),
+                ..Default::default()
+            },
 
             search_engine: SearchEngine::new(),
         };
@@ -814,6 +879,33 @@ impl BoardmarkApp {
                                 String::new()
                             };
                         }
+                    }
+                    ActiveModal::ContactForm(Some(id)) => {
+                        if let Some(c) = self.data.contacts.iter().find(|c| &c.id == id) {
+                            self.contact_inputs = ContactInputs {
+                                name: c.name.clone(),
+                                nickname: c.nickname.clone(),
+                                company: c.company.clone(),
+                                address: c.address.clone(),
+                                phone: c.phone.clone(),
+                                facebook: c.facebook.clone(),
+                                telegram: c.telegram.clone(),
+                                zalo: c.zalo.clone(),
+                                whatsapp: c.whatsapp.clone(),
+                                instagram: c.instagram.clone(),
+                                twitter: c.twitter.clone(),
+                                color: c.color.clone(),
+                                group: c.group.clone(),
+                                favorite: c.favorite,
+                            };
+                        }
+                    }
+                    ActiveModal::ContactForm(None) => {
+                        self.contact_inputs = ContactInputs {
+                            color: CONTACT_COLORS[0].to_string(),
+                            group: "other".to_string(),
+                            ..Default::default()
+                        };
                     }
                     ActiveModal::CommandPalette => {
                         self.command_query.clear();
@@ -1584,6 +1676,7 @@ impl BoardmarkApp {
                             ActiveModal::BookmarkForm(_) => Some(Message::SaveBookmark),
                             ActiveModal::CollectionForm(_) => Some(Message::SaveCollection),
                             ActiveModal::ListForm(_) => Some(Message::SaveList),
+                            ActiveModal::ContactForm(_) => Some(Message::SaveContact),
                             _ => None,
                         };
                         if let Some(m) = submit {
@@ -1604,6 +1697,7 @@ impl BoardmarkApp {
                         "2" => self.active_section = WorkspaceSection::Bookmarks,
                         "3" => self.active_section = WorkspaceSection::Notes,
                         "4" => self.active_section = WorkspaceSection::Projects,
+                        "5" => self.active_section = WorkspaceSection::Contacts,
                         _ => {}
                     },
                     _ => {}
@@ -1788,6 +1882,102 @@ impl BoardmarkApp {
                 }
                 self.save();
             }
+
+            // Contacts
+            Message::ContactQueryChanged(q) => self.contact_query = q,
+            Message::ContactFieldChanged(field, v) => {
+                let i = &mut self.contact_inputs;
+                match field {
+                    ContactField::Name => i.name = v,
+                    ContactField::Nickname => i.nickname = v,
+                    ContactField::Company => i.company = v,
+                    ContactField::Address => i.address = v,
+                    ContactField::Phone => i.phone = v,
+                    ContactField::Facebook => i.facebook = v,
+                    ContactField::Telegram => i.telegram = v,
+                    ContactField::Zalo => i.zalo = v,
+                    ContactField::Whatsapp => i.whatsapp = v,
+                    ContactField::Instagram => i.instagram = v,
+                    ContactField::Twitter => i.twitter = v,
+                    ContactField::Color => i.color = v,
+                    ContactField::Group => i.group = v,
+                }
+            }
+            Message::ContactFavoriteToggled => {
+                self.contact_inputs.favorite = !self.contact_inputs.favorite;
+            }
+            Message::ToggleContactFavorite(id) => {
+                if let Some(c) = self.data.contacts.iter_mut().find(|c| c.id == id) {
+                    c.favorite = !c.favorite;
+                    c.updated_at = Utc::now().timestamp();
+                    self.save();
+                }
+            }
+            Message::SaveContact => {
+                let i = &self.contact_inputs;
+                let name = i.name.trim().to_string();
+                if !name.is_empty() {
+                    let now = Utc::now().timestamp();
+                    let trimmed = |s: &String| s.trim().to_string();
+                    match &self.active_modal {
+                        ActiveModal::ContactForm(Some(id)) => {
+                            if let Some(c) = self.data.contacts.iter_mut().find(|c| &c.id == id) {
+                                c.name = name;
+                                c.nickname = trimmed(&i.nickname);
+                                c.company = trimmed(&i.company);
+                                c.address = trimmed(&i.address);
+                                c.phone = trimmed(&i.phone);
+                                c.facebook = trimmed(&i.facebook);
+                                c.telegram = trimmed(&i.telegram);
+                                c.zalo = trimmed(&i.zalo);
+                                c.whatsapp = trimmed(&i.whatsapp);
+                                c.instagram = trimmed(&i.instagram);
+                                c.twitter = trimmed(&i.twitter);
+                                c.color = i.color.clone();
+                                c.group = trimmed(&i.group);
+                                c.favorite = i.favorite;
+                                c.updated_at = now;
+                            }
+                        }
+                        ActiveModal::ContactForm(None) => {
+                            self.data.contacts.push(Contact {
+                                id: Uuid::new_v4().to_string(),
+                                owner_id: self.current_uid(),
+                                name,
+                                nickname: trimmed(&i.nickname),
+                                company: trimmed(&i.company),
+                                address: trimmed(&i.address),
+                                phone: trimmed(&i.phone),
+                                facebook: trimmed(&i.facebook),
+                                telegram: trimmed(&i.telegram),
+                                zalo: trimmed(&i.zalo),
+                                whatsapp: trimmed(&i.whatsapp),
+                                instagram: trimmed(&i.instagram),
+                                twitter: trimmed(&i.twitter),
+                                color: i.color.clone(),
+                                group: trimmed(&i.group),
+                                favorite: i.favorite,
+                                archived: false,
+                                created_at: now,
+                                updated_at: now,
+                            });
+                        }
+                        _ => {}
+                    }
+                    self.active_modal = ActiveModal::None;
+                    self.save();
+                }
+            }
+            Message::DeleteContact(id) => {
+                self.data.contacts.retain(|c| c.id != id);
+                if matches!(self.active_modal, ActiveModal::ContactForm(Some(ref cid)) if *cid == id) {
+                    self.active_modal = ActiveModal::None;
+                }
+                self.save();
+            }
+            Message::OpenExternalUrl(url) => {
+                let _ = open::that(url);
+            }
         }
         if self.pending_save {
             self.pending_save = false;
@@ -1860,6 +2050,7 @@ impl BoardmarkApp {
                 WorkspaceSection::Bookmarks => views::bookmark_manager::view(self),
                 WorkspaceSection::Notes => views::notes_view::view(self),
                 WorkspaceSection::Projects => views::projects_view::view(self),
+                WorkspaceSection::Contacts => views::contacts_view::view(self),
             };
 
             let status_bar = self.view_status_bar();
@@ -2038,6 +2229,20 @@ impl BoardmarkApp {
             Message::SwitchSection(WorkspaceSection::Projects),
         );
 
+        let nav_contacts = self.nav_pill(
+            crate::icons::users(
+                15.0,
+                if self.active_section == WorkspaceSection::Contacts {
+                    theme::accent_text()
+                } else {
+                    theme::text_secondary()
+                },
+            ),
+            i18n::tr(lang, "Contacts"),
+            self.active_section == WorkspaceSection::Contacts,
+            Message::SwitchSection(WorkspaceSection::Contacts),
+        );
+
         let cmd_btn = button(
             row![
                 crate::icons::command(14.0, theme::text_secondary()),
@@ -2103,6 +2308,7 @@ impl BoardmarkApp {
             nav_bookmarks,
             nav_notes,
             nav_projects,
+            nav_contacts,
             drag_space,
             cmd_btn,
             user_chip,

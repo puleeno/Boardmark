@@ -62,11 +62,13 @@ mod imp {
     }
 
     /// Close the window (not used on macOS, uses native red button).
+    #[allow(dead_code)]
     pub fn close_window() {
         // macOS uses native window controls
     }
 
     /// Minimize the window (not used on macOS, uses native yellow button).
+    #[allow(dead_code)]
     pub fn minimize_window() {
         // macOS uses native window controls
     }
@@ -148,8 +150,12 @@ mod imp {
 mod imp {
     pub fn drag_window() {}
     pub fn zoom_window() {}
+    #[allow(dead_code)]
     pub fn close_window() {}
+    #[allow(dead_code)]
     pub fn minimize_window() {}
 }
 
-pub use imp::{close_window, drag_window, minimize_window, zoom_window};
+pub use imp::{drag_window, zoom_window};
+#[cfg(target_os = "windows")]
+pub use imp::{close_window, minimize_window};

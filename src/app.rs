@@ -144,7 +144,6 @@ pub struct BoardmarkApp {
     pub command_query: String,
     pub pending_save: bool,
     pub sync_status: Option<String>,
-    pub chrome_hover: Option<u8>,
     pub window_state: storage::WindowState,
 
     // Trello API Import
@@ -173,8 +172,6 @@ pub enum Message {
 
     // Window chrome (custom titlebar)
     TitlebarDrag,
-    ChromeHover(Option<u8>),
-    WindowControl(u8),
 
     // Navigation
     SwitchSection(WorkspaceSection),
@@ -354,7 +351,6 @@ impl BoardmarkApp {
             command_query: String::new(),
             pending_save: false,
             sync_status: None,
-            chrome_hover: None,
             window_state: storage::load_window_state(),
             trello_api_key: String::new(),
             trello_token: String::new(),
@@ -478,8 +474,6 @@ impl BoardmarkApp {
 
             // Window chrome
             Message::TitlebarDrag => crate::window_chrome::drag_window(),
-            Message::ChromeHover(h) => self.chrome_hover = h,
-            Message::WindowControl(action) => crate::window_chrome::window_control(action),
 
             Message::SwitchSection(sec) => {
                 self.active_section = sec;
@@ -1371,7 +1365,6 @@ impl BoardmarkApp {
 
     pub fn view(&self) -> Element<'_, Message> {
         theme::set_dark(self.data.dark_mode);
-        crate::window_chrome::ensure_window_style();
 
         let body: Element<'_, Message> = if self.data.user.is_none() {
             views::auth_gate::view(self)
@@ -1412,17 +1405,8 @@ impl BoardmarkApp {
             .into()
     }
 
-    /// Slim custom titlebar: traffic lights + draggable area (macOS borderless window).
+    /// Slim custom titlebar: drag area under the native macOS traffic lights.
     fn view_titlebar(&self) -> Element<'_, Message> {
-        let close_btn = self.traffic_light(0, Color::from_rgb8(255, 95, 87), "×");
-        let min_btn = self.traffic_light(1, Color::from_rgb8(254, 188, 46), "−");
-        let zoom_btn = self.traffic_light(2, Color::from_rgb8(40, 200, 64), "+");
-
-        let lights = row![close_btn, min_btn, zoom_btn]
-            .spacing(8)
-            .padding([0, 16])
-            .align_y(Alignment::Center);
-
         let drag_zone = mouse_area(
             container(
                 text("Boardmark")
@@ -1436,9 +1420,9 @@ impl BoardmarkApp {
         )
         .on_press(Message::TitlebarDrag);
 
-        let bar = row![lights, drag_zone]
+        let bar = row![drag_zone]
             .width(Length::Fill)
-            .height(Length::Fixed(34.0))
+            .height(Length::Fixed(30.0))
             .align_y(Alignment::Center);
 
         container(bar)
@@ -1457,39 +1441,6 @@ impl BoardmarkApp {
                 ..Default::default()
             })
             .into()
-    }
-
-    fn traffic_light(
-        &self,
-        idx: u8,
-        color: Color,
-        glyph: &'static str,
-    ) -> Element<'_, Message> {
-        let hovered = self.chrome_hover == Some(idx);
-        let glyph_color = if hovered {
-            Color::from_rgba8(0, 0, 0, 0.55)
-        } else {
-            Color::TRANSPARENT
-        };
-        mouse_area(
-            container(text(glyph).size(10).color(glyph_color))
-                .width(Length::Fixed(12.0))
-                .height(Length::Fixed(12.0))
-                .align_x(Alignment::Center)
-                .align_y(Alignment::Center)
-                .style(move |_t| iced::widget::container::Style {
-                    background: Some(iced::Background::Color(color)),
-                    border: iced::Border {
-                        radius: 999.0.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }),
-        )
-        .on_press(Message::WindowControl(idx))
-        .on_enter(Message::ChromeHover(Some(idx)))
-        .on_exit(Message::ChromeHover(None))
-        .into()
     }
 
     fn nav_pill<'a>(

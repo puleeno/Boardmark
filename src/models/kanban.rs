@@ -59,6 +59,7 @@ pub enum WorkspaceSection {
     Bookmarks,
     Notes,
     Projects,
+    Contacts,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

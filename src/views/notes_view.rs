@@ -150,16 +150,22 @@ fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
         .size(13)
         .style(theme::input);
 
-    let q = app.note_search.trim().to_lowercase();
+    let q = app.note_search.trim();
+    let results = if q.is_empty() {
+        None
+    } else {
+        Some(app.search_engine.search(q))
+    };
     let mut notes: Vec<_> = app
         .data
         .notes
         .iter()
         .filter(|n| {
             !n.archived
-                && (q.is_empty()
-                    || n.title.to_lowercase().contains(&q)
-                    || n.content.to_lowercase().contains(&q))
+                && results
+                    .as_ref()
+                    .map(|r| r.notes.contains(&n.id))
+                    .unwrap_or(true)
         })
         .collect();
     notes.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(b.updated_at.cmp(&a.updated_at)));

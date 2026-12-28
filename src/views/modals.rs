@@ -728,11 +728,20 @@ fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> El
 }
 
 fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
-    let q = app.command_query.trim().to_lowercase();
+    let q = app.command_query.trim();
+    let search_hits = if q.is_empty() {
+        None
+    } else {
+        Some(app.search_engine.search(q))
+    };
     let mut results = column![].spacing(6);
 
     for card in app.data.cards.iter().filter(|c| !c.archived) {
-        if q.is_empty() || card.title.to_lowercase().contains(&q) {
+        if search_hits
+            .as_ref()
+            .map(|r| r.cards.contains(&card.id))
+            .unwrap_or(true)
+        {
             results = results.push(
                 button(
                     row![
@@ -751,7 +760,10 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
     }
 
     for bm in app.data.bookmarks.iter().filter(|b| !b.archived) {
-        if q.is_empty() || bm.title.to_lowercase().contains(&q) || bm.url.to_lowercase().contains(&q)
+        if search_hits
+            .as_ref()
+            .map(|r| r.bookmarks.contains(&bm.id))
+            .unwrap_or(true)
         {
             results = results.push(
                 button(
@@ -773,7 +785,11 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
     }
 
     for note in app.data.notes.iter().filter(|n| !n.archived) {
-        if q.is_empty() || note.title.to_lowercase().contains(&q) {
+        if search_hits
+            .as_ref()
+            .map(|r| r.notes.contains(&note.id))
+            .unwrap_or(true)
+        {
             results = results.push(
                 button(
                     row![

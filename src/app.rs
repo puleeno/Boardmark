@@ -12,6 +12,7 @@ use crate::models::kanban::{
     CardPriority, ChecklistItem, Project, ViewMode, WorkspaceSection,
     PROJECT_COLORS,
 };
+use crate::search::SearchEngine;
 use crate::storage::{self, UserProfile, WorkspaceData};
 use crate::theme;
 use crate::views;
@@ -160,6 +161,9 @@ pub struct BoardmarkApp {
     pub note_search: String,
     pub note_title_input: String,
     pub note_content_input: text_editor::Content,
+
+    // Full-text search index (rebuilt on every data change)
+    pub search_engine: SearchEngine,
 }
 
 #[derive(Debug, Clone)]
@@ -301,7 +305,7 @@ impl BoardmarkApp {
 
         let now = Local::now();
 
-        let app = Self {
+        let mut app = Self {
             data,
             active_section: WorkspaceSection::Kanban,
             active_board_id,
@@ -367,7 +371,10 @@ impl BoardmarkApp {
             note_search: String::new(),
             note_title_input: String::new(),
             note_content_input: text_editor::Content::new(),
+
+            search_engine: SearchEngine::new(),
         };
+        app.search_engine.reindex(&app.data);
 
         (app, Task::perform(storage::load_from_turso(), Message::TursoLoaded))
     }
@@ -396,6 +403,7 @@ impl BoardmarkApp {
     }
 
     fn save(&mut self) {
+        self.search_engine.reindex(&self.data);
         self.pending_save = true;
     }
 
@@ -1142,6 +1150,7 @@ impl BoardmarkApp {
             Message::TursoLoaded(Ok(mut remote_data)) => {
                 normalize_single_board(&mut remote_data);
                 self.data = remote_data;
+                self.search_engine.reindex(&self.data);
                 self.sync_status = Some("Đã đồng bộ Turso".to_string());
                 self.active_board_id = self.main_board_id();
             }
@@ -1374,7 +1383,12 @@ impl BoardmarkApp {
     }
 
     pub fn filtered_cards(&self) -> Vec<&BoardCard> {
-        let q = self.filters.query.trim().to_lowercase();
+        let q = self.filters.query.trim();
+        let results = if q.is_empty() {
+            None
+        } else {
+            Some(self.search_engine.search(q))
+        };
         self.data
             .cards
             .iter()
@@ -1385,11 +1399,10 @@ impl BoardmarkApp {
                 if c.archived {
                     return false;
                 }
-                if !q.is_empty()
-                    && !c.title.to_lowercase().contains(&q)
-                    && !c.description.to_lowercase().contains(&q)
-                {
-                    return false;
+                if let Some(r) = &results {
+                    if !r.cards.contains(&c.id) {
+                        return false;
+                    }
                 }
                 true
             })

@@ -1,0 +1,1175 @@
+use chrono::{Datelike, Local, Utc};
+use iced::widget::{column, container, row, stack, text, button};
+use iced::{Alignment, Element, Length, Task};
+use uuid::Uuid;
+
+use crate::models::bookmark::{
+    extract_domain, normalize_tags, sanitize_http_url, Bookmark, BookmarkCollection,
+    BookmarkContentType, BookmarkSortMode, BookmarkViewMode, COLLECTION_COLORS,
+};
+use crate::models::kanban::{
+    get_due_state, BackgroundType, Board, BoardCard, BoardList, CardComment, CardFilters,
+    CardPriority, ChecklistItem, DueState, DueStatusFilter, Project, ViewMode, WorkspaceSection,
+    PROJECT_COLORS,
+};
+use crate::storage::{self, UserProfile, WorkspaceData};
+use crate::theme;
+use crate::views;
+
+#[derive(Debug, Clone)]
+pub enum ActiveModal {
+    None,
+    CardDetail(String),
+    BoardSettings(Option<String>), // None = create, Some(id) = edit
+    BookmarkForm(Option<String>),  // None = create, Some(id) = edit
+    CollectionForm(Option<String>),
+    ProjectForm(Option<String>),
+    CommandPalette,
+}
+
+#[derive(Debug, Clone)]
+pub enum BookmarkFilterScope {
+    All,
+    Favorites,
+    Inbox,
+    Archived,
+    Collection(String),
+    Tag(String),
+}
+
+pub struct BoardmarkApp {
+    pub data: WorkspaceData,
+    pub active_section: WorkspaceSection,
+    pub active_board_id: String,
+    pub view_mode: ViewMode,
+    pub filters: CardFilters,
+    pub active_modal: ActiveModal,
+
+    // Auth Gate inputs
+    pub auth_name_input: String,
+    pub auth_email_input: String,
+
+    // Kanban inline inputs
+    pub new_list_title: String,
+    pub adding_list: bool,
+    pub adding_card_list_id: Option<String>,
+    pub new_card_title: String,
+
+    // Card Detail Modal inputs
+    pub card_title_input: String,
+    pub card_desc_input: String,
+    pub card_due_input: String,
+    pub card_assignee_input: String,
+    pub new_checklist_text: String,
+    pub new_comment_text: String,
+
+    // Board Modal inputs
+    pub board_title_input: String,
+    pub board_desc_input: String,
+    pub board_bg_type: BackgroundType,
+    pub board_bg_value: String,
+
+    // Project Modal inputs
+    pub project_name_input: String,
+    pub project_desc_input: String,
+    pub project_color_input: String,
+
+    // Bookmark Manager state
+    pub bm_scope: BookmarkFilterScope,
+    pub bm_search: String,
+    pub bm_view_mode: BookmarkViewMode,
+    pub bm_sort_mode: BookmarkSortMode,
+    pub bm_url_input: String,
+    pub bm_title_input: String,
+    pub bm_excerpt_input: String,
+    pub bm_tags_input: String,
+    pub bm_collection_input: String,
+    pub bm_type_input: BookmarkContentType,
+    pub bm_error: Option<String>,
+
+    // Collection Modal inputs
+    pub col_name_input: String,
+    pub col_color_input: String,
+
+    // Calendar state
+    pub calendar_year: i32,
+    pub calendar_month: u32,
+
+    // Command Palette
+    pub command_query: String,
+    pub pending_save: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum Message {
+    // Auth
+    AuthNameChanged(String),
+    AuthEmailChanged(String),
+    SignInLocal,
+    SignOut,
+
+    // Navigation
+    SwitchSection(WorkspaceSection),
+    SelectBoard(String),
+    SwitchViewMode(ViewMode),
+    OpenModal(ActiveModal),
+    CloseModal,
+
+    // Kanban Filters
+    FilterQueryChanged(String),
+    FilterProjectChanged(String),
+    FilterPriorityChanged(Option<CardPriority>),
+    FilterDueStatusChanged(DueStatusFilter),
+    ToggleShowArchived(bool),
+    ClearFilters,
+
+    // Kanban Lists
+    StartAddList,
+    CancelAddList,
+    NewListTitleChanged(String),
+    SubmitAddList,
+    DeleteList(String),
+
+    // Kanban Cards
+    StartAddCard(String),
+    CancelAddCard,
+    NewCardTitleChanged(String),
+    SubmitAddCard(String),
+    OpenCardDetail(String),
+    ToggleCardCompleted(String),
+    MoveCardToList(String, String),
+    DeleteCard(String),
+    ArchiveCard(String),
+
+    // Card Detail Modal
+    CardTitleChanged(String),
+    CardDescChanged(String),
+    CardDueChanged(String),
+    CardAssigneeChanged(String),
+    CardPriorityChanged(CardPriority),
+    CardProjectChanged(String),
+    CardCoverColorChanged(String),
+    ToggleCardLabel(String),
+    SaveCardDetails,
+    NewChecklistTextChanged(String),
+    AddChecklistItem,
+    ToggleChecklistItem(String),
+    DeleteChecklistItem(String),
+    NewCommentTextChanged(String),
+    AddComment,
+
+    // Board Modal
+    BoardTitleChanged(String),
+    BoardDescChanged(String),
+    BoardBgSelected(BackgroundType, String),
+    SaveBoard,
+    ToggleBoardStar(String),
+    DeleteBoard(String),
+
+    // Project Modal
+    ProjectNameChanged(String),
+    ProjectDescChanged(String),
+    ProjectColorChanged(String),
+    SaveProject,
+    DeleteProject(String),
+
+    // Bookmarks
+    BmScopeChanged(BookmarkFilterScope),
+    BmSearchChanged(String),
+    BmViewModeChanged(BookmarkViewMode),
+    BmSortModeChanged(BookmarkSortMode),
+    BmUrlChanged(String),
+    BmTitleChanged(String),
+    BmExcerptChanged(String),
+    BmTagsChanged(String),
+    BmCollectionChanged(String),
+    BmTypeChanged(BookmarkContentType),
+    SaveBookmark,
+    ToggleBookmarkFavorite(String),
+    ToggleBookmarkArchive(String),
+    DeleteBookmark(String),
+    OpenBookmarkUrl(String),
+
+    // Collections
+    ColNameChanged(String),
+    ColColorChanged(String),
+    SaveCollection,
+    DeleteCollection(String),
+
+    // Calendar
+    CalendarPrevMonth,
+    CalendarNextMonth,
+    CalendarToday,
+
+    // Command Palette
+    CommandQueryChanged(String),
+
+    // Turso Sync
+    TursoLoaded(Result<WorkspaceData, String>),
+    TursoSaved(Result<(), String>),
+}
+
+impl BoardmarkApp {
+    pub fn new() -> (Self, Task<Message>) {
+        let data = storage::load_local_cache();
+        let active_board_id = data
+            .boards
+            .iter()
+            .find(|b| !b.archived)
+            .map(|b| b.id.clone())
+            .unwrap_or_default();
+
+        let now = Local::now();
+
+        let app = Self {
+            data,
+            active_section: WorkspaceSection::Kanban,
+            active_board_id,
+            view_mode: ViewMode::Board,
+            filters: CardFilters::default(),
+            active_modal: ActiveModal::None,
+
+            auth_name_input: "Puleeno".to_string(),
+            auth_email_input: "local@boardmark.app".to_string(),
+
+            new_list_title: String::new(),
+            adding_list: false,
+            adding_card_list_id: None,
+            new_card_title: String::new(),
+
+            card_title_input: String::new(),
+            card_desc_input: String::new(),
+            card_due_input: String::new(),
+            card_assignee_input: String::new(),
+            new_checklist_text: String::new(),
+            new_comment_text: String::new(),
+
+            board_title_input: String::new(),
+            board_desc_input: String::new(),
+            board_bg_type: BackgroundType::Image,
+            board_bg_value: "assets/images/board_cover_mountain_mist_1798332410293.jpg".to_string(),
+
+            project_name_input: String::new(),
+            project_desc_input: String::new(),
+            project_color_input: PROJECT_COLORS[0].to_string(),
+
+            bm_scope: BookmarkFilterScope::All,
+            bm_search: String::new(),
+            bm_view_mode: BookmarkViewMode::List,
+            bm_sort_mode: BookmarkSortMode::Newest,
+            bm_url_input: String::new(),
+            bm_title_input: String::new(),
+            bm_excerpt_input: String::new(),
+            bm_tags_input: String::new(),
+            bm_collection_input: String::new(),
+            bm_type_input: BookmarkContentType::Link,
+            bm_error: None,
+
+            col_name_input: String::new(),
+            col_color_input: COLLECTION_COLORS[0].to_string(),
+
+            calendar_year: now.year(),
+            calendar_month: now.month(),
+
+            command_query: String::new(),
+            pending_save: false,
+        };
+
+        (app, Task::perform(storage::load_from_turso(), Message::TursoLoaded))
+    }
+
+    pub fn title(&self) -> String {
+        if let Some(board) = self.data.boards.iter().find(|b| b.id == self.active_board_id) {
+            format!("Boardmark — {}", board.title)
+        } else {
+            "Boardmark".to_string()
+        }
+    }
+
+    fn save(&mut self) {
+        self.pending_save = true;
+    }
+
+    fn current_uid(&self) -> String {
+        self.data
+            .user
+            .as_ref()
+            .map(|u| u.uid.clone())
+            .unwrap_or_else(|| "local_user".to_string())
+    }
+
+    fn current_user_name(&self) -> String {
+        self.data
+            .user
+            .as_ref()
+            .map(|u| u.display_name.clone())
+            .unwrap_or_else(|| "Bạn".to_string())
+    }
+
+    pub fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::AuthNameChanged(v) => self.auth_name_input = v,
+            Message::AuthEmailChanged(v) => self.auth_email_input = v,
+            Message::SignInLocal => {
+                let name = if self.auth_name_input.trim().is_empty() {
+                    "Puleeno".to_string()
+                } else {
+                    self.auth_name_input.trim().to_string()
+                };
+                let email = if self.auth_email_input.trim().is_empty() {
+                    "local@boardmark.app".to_string()
+                } else {
+                    self.auth_email_input.trim().to_string()
+                };
+                self.data.user = Some(UserProfile {
+                    uid: "local_user".to_string(),
+                    display_name: name,
+                    email,
+                });
+                self.save();
+            }
+            Message::SignOut => {
+                self.data.user = None;
+                self.save();
+            }
+
+            Message::SwitchSection(sec) => {
+                self.active_section = sec;
+            }
+            Message::SelectBoard(id) => {
+                self.active_board_id = id;
+                self.active_section = WorkspaceSection::Kanban;
+            }
+            Message::SwitchViewMode(mode) => {
+                self.view_mode = mode;
+            }
+            Message::OpenModal(modal) => {
+                match &modal {
+                    ActiveModal::BoardSettings(Some(id)) => {
+                        if let Some(b) = self.data.boards.iter().find(|b| &b.id == id) {
+                            self.board_title_input = b.title.clone();
+                            self.board_desc_input = b.description.clone();
+                            self.board_bg_type = b.background_type;
+                            self.board_bg_value = b.background_value.clone();
+                        }
+                    }
+                    ActiveModal::BoardSettings(None) => {
+                        self.board_title_input.clear();
+                        self.board_desc_input.clear();
+                        self.board_bg_type = BackgroundType::Image;
+                        self.board_bg_value =
+                            "assets/images/board_cover_mountain_mist_1798332410293.jpg".to_string();
+                    }
+                    ActiveModal::BookmarkForm(Some(id)) => {
+                        if let Some(bm) = self.data.bookmarks.iter().find(|b| &b.id == id) {
+                            self.bm_url_input = bm.url.clone();
+                            self.bm_title_input = bm.title.clone();
+                            self.bm_excerpt_input = bm.excerpt.clone();
+                            self.bm_tags_input = bm.tags.join(", ");
+                            self.bm_collection_input = bm.collection_id.clone();
+                            self.bm_type_input = bm.content_type;
+                            self.bm_error = None;
+                        }
+                    }
+                    ActiveModal::BookmarkForm(None) => {
+                        self.bm_url_input.clear();
+                        self.bm_title_input.clear();
+                        self.bm_excerpt_input.clear();
+                        self.bm_tags_input.clear();
+                        self.bm_collection_input = match &self.bm_scope {
+                            BookmarkFilterScope::Collection(cid) => cid.clone(),
+                            _ => String::new(),
+                        };
+                        self.bm_type_input = BookmarkContentType::Link;
+                        self.bm_error = None;
+                    }
+                    ActiveModal::CollectionForm(Some(id)) => {
+                        if let Some(c) = self.data.collections.iter().find(|c| &c.id == id) {
+                            self.col_name_input = c.name.clone();
+                            self.col_color_input = c.color.clone();
+                        }
+                    }
+                    ActiveModal::CollectionForm(None) => {
+                        self.col_name_input.clear();
+                        self.col_color_input = COLLECTION_COLORS[0].to_string();
+                    }
+                    ActiveModal::ProjectForm(Some(id)) => {
+                        if let Some(p) = self.data.projects.iter().find(|p| &p.id == id) {
+                            self.project_name_input = p.name.clone();
+                            self.project_desc_input = p.description.clone();
+                            self.project_color_input = p.color.clone();
+                        }
+                    }
+                    ActiveModal::ProjectForm(None) => {
+                        self.project_name_input.clear();
+                        self.project_desc_input.clear();
+                        self.project_color_input = PROJECT_COLORS[0].to_string();
+                    }
+                    ActiveModal::CommandPalette => {
+                        self.command_query.clear();
+                    }
+                    _ => {}
+                }
+                self.active_modal = modal;
+            }
+            Message::CloseModal => {
+                self.active_modal = ActiveModal::None;
+            }
+
+            // Filters
+            Message::FilterQueryChanged(q) => self.filters.query = q,
+            Message::FilterProjectChanged(pid) => self.filters.project_id = pid,
+            Message::FilterPriorityChanged(p) => self.filters.priority = p,
+            Message::FilterDueStatusChanged(d) => self.filters.due_status = d,
+            Message::ToggleShowArchived(b) => self.filters.show_archived = b,
+            Message::ClearFilters => self.filters = CardFilters::default(),
+
+            // Lists
+            Message::StartAddList => {
+                self.adding_list = true;
+                self.new_list_title.clear();
+            }
+            Message::CancelAddList => {
+                self.adding_list = false;
+                self.new_list_title.clear();
+            }
+            Message::NewListTitleChanged(v) => self.new_list_title = v,
+            Message::SubmitAddList => {
+                let title = self.new_list_title.trim().to_string();
+                if !title.is_empty() && !self.active_board_id.is_empty() {
+                    let now = Utc::now().timestamp();
+                    let max_pos = self
+                        .data
+                        .lists
+                        .iter()
+                        .filter(|l| l.board_id == self.active_board_id)
+                        .map(|l| l.position)
+                        .max()
+                        .unwrap_or(0);
+                    self.data.lists.push(BoardList {
+                        id: Uuid::new_v4().to_string(),
+                        board_id: self.active_board_id.clone(),
+                        owner_id: self.current_uid(),
+                        title,
+                        position: max_pos + 1000,
+                        wip_limit: 0,
+                        archived: false,
+                        created_at: now,
+                        updated_at: now,
+                    });
+                    self.adding_list = false;
+                    self.new_list_title.clear();
+                    self.save();
+                }
+            }
+            Message::DeleteList(list_id) => {
+                self.data.lists.retain(|l| l.id != list_id);
+                self.data.cards.retain(|c| c.list_id != list_id);
+                self.save();
+            }
+
+            // Cards
+            Message::StartAddCard(list_id) => {
+                self.adding_card_list_id = Some(list_id);
+                self.new_card_title.clear();
+            }
+            Message::CancelAddCard => {
+                self.adding_card_list_id = None;
+                self.new_card_title.clear();
+            }
+            Message::NewCardTitleChanged(v) => self.new_card_title = v,
+            Message::SubmitAddCard(list_id) => {
+                let title = self.new_card_title.trim().to_string();
+                if !title.is_empty() {
+                    let now = Utc::now().timestamp();
+                    let max_pos = self
+                        .data
+                        .cards
+                        .iter()
+                        .filter(|c| c.list_id == list_id)
+                        .map(|c| c.position)
+                        .max()
+                        .unwrap_or(0);
+                    let default_proj = self
+                        .data
+                        .projects
+                        .iter()
+                        .find(|p| p.is_default)
+                        .or_else(|| self.data.projects.first())
+                        .map(|p| p.id.clone())
+                        .unwrap_or_default();
+                    self.data.cards.push(BoardCard {
+                        id: Uuid::new_v4().to_string(),
+                        board_id: self.active_board_id.clone(),
+                        list_id,
+                        project_id: default_proj,
+                        owner_id: self.current_uid(),
+                        title,
+                        description: String::new(),
+                        position: max_pos + 1000,
+                        priority: CardPriority::Medium,
+                        cover_color: String::new(),
+                        label_ids: vec![],
+                        attached_bookmark_ids: vec![],
+                        due_date: String::new(),
+                        is_completed: false,
+                        assignee_name: self.current_user_name(),
+                        checklist_total: 0,
+                        checklist_done: 0,
+                        comment_count: 0,
+                        archived: false,
+                        created_at: now,
+                        updated_at: now,
+                    });
+                    self.adding_card_list_id = None;
+                    self.new_card_title.clear();
+                    self.save();
+                }
+            }
+            Message::OpenCardDetail(card_id) => {
+                if let Some(card) = self.data.cards.iter().find(|c| c.id == card_id) {
+                    self.card_title_input = card.title.clone();
+                    self.card_desc_input = card.description.clone();
+                    self.card_due_input = card.due_date.clone();
+                    self.card_assignee_input = card.assignee_name.clone();
+                    self.new_checklist_text.clear();
+                    self.new_comment_text.clear();
+                    self.active_modal = ActiveModal::CardDetail(card_id);
+                }
+            }
+            Message::ToggleCardCompleted(card_id) => {
+                if let Some(card) = self.data.cards.iter_mut().find(|c| c.id == card_id) {
+                    card.is_completed = !card.is_completed;
+                    card.updated_at = Utc::now().timestamp();
+                    self.save();
+                }
+            }
+            Message::MoveCardToList(card_id, target_list_id) => {
+                let max_pos = self
+                    .data
+                    .cards
+                    .iter()
+                    .filter(|c| c.list_id == target_list_id)
+                    .map(|c| c.position)
+                    .max()
+                    .unwrap_or(0);
+                if let Some(card) = self.data.cards.iter_mut().find(|c| c.id == card_id) {
+                    card.list_id = target_list_id;
+                    card.position = max_pos + 1000;
+                    card.updated_at = Utc::now().timestamp();
+                    self.save();
+                }
+            }
+            Message::DeleteCard(card_id) => {
+                self.data.cards.retain(|c| c.id != card_id);
+                self.data.checklists.retain(|i| i.card_id != card_id);
+                self.data.comments.retain(|c| c.card_id != card_id);
+                self.active_modal = ActiveModal::None;
+                self.save();
+            }
+            Message::ArchiveCard(card_id) => {
+                if let Some(card) = self.data.cards.iter_mut().find(|c| c.id == card_id) {
+                    card.archived = !card.archived;
+                    card.updated_at = Utc::now().timestamp();
+                }
+                self.active_modal = ActiveModal::None;
+                self.save();
+            }
+
+            // Card Detail Modal
+            Message::CardTitleChanged(v) => self.card_title_input = v,
+            Message::CardDescChanged(v) => self.card_desc_input = v,
+            Message::CardDueChanged(v) => self.card_due_input = v,
+            Message::CardAssigneeChanged(v) => self.card_assignee_input = v,
+            Message::CardPriorityChanged(p) => {
+                if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
+                    if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
+                        card.priority = p;
+                        card.updated_at = Utc::now().timestamp();
+                        self.save();
+                    }
+                }
+            }
+            Message::CardProjectChanged(pid) => {
+                if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
+                    if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
+                        card.project_id = pid;
+                        card.updated_at = Utc::now().timestamp();
+                        self.save();
+                    }
+                }
+            }
+            Message::CardCoverColorChanged(color) => {
+                if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
+                    if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
+                        card.cover_color = color;
+                        card.updated_at = Utc::now().timestamp();
+                        self.save();
+                    }
+                }
+            }
+            Message::ToggleCardLabel(label_id) => {
+                if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
+                    if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
+                        if let Some(pos) = card.label_ids.iter().position(|l| l == &label_id) {
+                            card.label_ids.remove(pos);
+                        } else if card.label_ids.len() < 8 {
+                            card.label_ids.push(label_id);
+                        }
+                        card.updated_at = Utc::now().timestamp();
+                        self.save();
+                    }
+                }
+            }
+            Message::SaveCardDetails => {
+                if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
+                    if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
+                        let title = self.card_title_input.trim();
+                        if !title.is_empty() {
+                            card.title = title.to_string();
+                        }
+                        card.description = self.card_desc_input.clone();
+                        card.due_date = self.card_due_input.trim().to_string();
+                        card.assignee_name = self.card_assignee_input.trim().to_string();
+                        card.updated_at = Utc::now().timestamp();
+                        self.save();
+                    }
+                }
+                self.active_modal = ActiveModal::None;
+            }
+            Message::NewChecklistTextChanged(v) => self.new_checklist_text = v,
+            Message::AddChecklistItem => {
+                if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
+                    let text = self.new_checklist_text.trim().to_string();
+                    if !text.is_empty() {
+                        let now = Utc::now().timestamp();
+                        let max_pos = self
+                            .data
+                            .checklists
+                            .iter()
+                            .filter(|i| &i.card_id == card_id)
+                            .map(|i| i.position)
+                            .max()
+                            .unwrap_or(0);
+                        self.data.checklists.push(ChecklistItem {
+                            id: Uuid::new_v4().to_string(),
+                            board_id: self.active_board_id.clone(),
+                            card_id: card_id.clone(),
+                            owner_id: self.current_uid(),
+                            text,
+                            done: false,
+                            position: max_pos + 1000,
+                            created_at: now,
+                            updated_at: now,
+                        });
+                        if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
+                            card.checklist_total += 1;
+                        }
+                        self.new_checklist_text.clear();
+                        self.save();
+                    }
+                }
+            }
+            Message::ToggleChecklistItem(item_id) => {
+                let mut target_card_id = None;
+                if let Some(item) = self.data.checklists.iter_mut().find(|i| i.id == item_id) {
+                    item.done = !item.done;
+                    target_card_id = Some(item.card_id.clone());
+                }
+                if let Some(cid) = target_card_id {
+                    let total = self.data.checklists.iter().filter(|i| i.card_id == cid).count();
+                    let done = self
+                        .data
+                        .checklists
+                        .iter()
+                        .filter(|i| i.card_id == cid && i.done)
+                        .count();
+                    if let Some(card) = self.data.cards.iter_mut().find(|c| c.id == cid) {
+                        card.checklist_total = total;
+                        card.checklist_done = done;
+                    }
+                    self.save();
+                }
+            }
+            Message::DeleteChecklistItem(item_id) => {
+                let cid = self
+                    .data
+                    .checklists
+                    .iter()
+                    .find(|i| i.id == item_id)
+                    .map(|i| i.card_id.clone());
+                self.data.checklists.retain(|i| i.id != item_id);
+                if let Some(cid) = cid {
+                    let total = self.data.checklists.iter().filter(|i| i.card_id == cid).count();
+                    let done = self
+                        .data
+                        .checklists
+                        .iter()
+                        .filter(|i| i.card_id == cid && i.done)
+                        .count();
+                    if let Some(card) = self.data.cards.iter_mut().find(|c| c.id == cid) {
+                        card.checklist_total = total;
+                        card.checklist_done = done;
+                    }
+                    self.save();
+                }
+            }
+            Message::NewCommentTextChanged(v) => self.new_comment_text = v,
+            Message::AddComment => {
+                if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
+                    let text = self.new_comment_text.trim().to_string();
+                    if !text.is_empty() {
+                        let now = Utc::now().timestamp();
+                        self.data.comments.push(CardComment {
+                            id: Uuid::new_v4().to_string(),
+                            board_id: self.active_board_id.clone(),
+                            card_id: card_id.clone(),
+                            owner_id: self.current_uid(),
+                            author_name: self.current_user_name(),
+                            text,
+                            created_at: now,
+                            updated_at: now,
+                        });
+                        if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
+                            card.comment_count += 1;
+                        }
+                        self.new_comment_text.clear();
+                        self.save();
+                    }
+                }
+            }
+
+            // Board Modal
+            Message::BoardTitleChanged(v) => self.board_title_input = v,
+            Message::BoardDescChanged(v) => self.board_desc_input = v,
+            Message::BoardBgSelected(t, v) => {
+                self.board_bg_type = t;
+                self.board_bg_value = v;
+            }
+            Message::SaveBoard => {
+                let title = self.board_title_input.trim().to_string();
+                if !title.is_empty() {
+                    let now = Utc::now().timestamp();
+                    match &self.active_modal {
+                        ActiveModal::BoardSettings(Some(id)) => {
+                            if let Some(b) = self.data.boards.iter_mut().find(|b| &b.id == id) {
+                                b.title = title;
+                                b.description = self.board_desc_input.clone();
+                                b.background_type = self.board_bg_type;
+                                b.background_value = self.board_bg_value.clone();
+                                b.updated_at = now;
+                            }
+                        }
+                        ActiveModal::BoardSettings(None) => {
+                            let new_id = Uuid::new_v4().to_string();
+                            let max_pos = self.data.boards.iter().map(|b| b.position).max().unwrap_or(0);
+                            self.data.boards.push(Board {
+                                id: new_id.clone(),
+                                title,
+                                description: self.board_desc_input.clone(),
+                                owner_id: self.current_uid(),
+                                background_type: self.board_bg_type,
+                                background_value: self.board_bg_value.clone(),
+                                starred: false,
+                                archived: false,
+                                position: max_pos + 1000,
+                                created_at: now,
+                                updated_at: now,
+                            });
+                            self.active_board_id = new_id;
+                        }
+                        _ => {}
+                    }
+                    self.active_modal = ActiveModal::None;
+                    self.save();
+                }
+            }
+            Message::ToggleBoardStar(id) => {
+                if let Some(b) = self.data.boards.iter_mut().find(|b| b.id == id) {
+                    b.starred = !b.starred;
+                    self.save();
+                }
+            }
+            Message::DeleteBoard(id) => {
+                self.data.boards.retain(|b| b.id != id);
+                self.data.lists.retain(|l| l.board_id != id);
+                self.data.cards.retain(|c| c.board_id != id);
+                if self.active_board_id == id {
+                    self.active_board_id = self
+                        .data
+                        .boards
+                        .first()
+                        .map(|b| b.id.clone())
+                        .unwrap_or_default();
+                }
+                self.active_modal = ActiveModal::None;
+                self.save();
+            }
+
+            // Project Modal
+            Message::ProjectNameChanged(v) => self.project_name_input = v,
+            Message::ProjectDescChanged(v) => self.project_desc_input = v,
+            Message::ProjectColorChanged(v) => self.project_color_input = v,
+            Message::SaveProject => {
+                let name = self.project_name_input.trim().to_string();
+                if !name.is_empty() {
+                    let now = Utc::now().timestamp();
+                    match &self.active_modal {
+                        ActiveModal::ProjectForm(Some(id)) => {
+                            if let Some(p) = self.data.projects.iter_mut().find(|p| &p.id == id) {
+                                p.name = name;
+                                p.description = self.project_desc_input.clone();
+                                p.color = self.project_color_input.clone();
+                                p.updated_at = now;
+                            }
+                        }
+                        ActiveModal::ProjectForm(None) => {
+                            let max_pos =
+                                self.data.projects.iter().map(|p| p.position).max().unwrap_or(0);
+                            self.data.projects.push(Project {
+                                id: Uuid::new_v4().to_string(),
+                                owner_id: self.current_uid(),
+                                name,
+                                description: self.project_desc_input.clone(),
+                                color: self.project_color_input.clone(),
+                                is_default: false,
+                                archived: false,
+                                position: max_pos + 1000,
+                                created_at: now,
+                                updated_at: now,
+                            });
+                        }
+                        _ => {}
+                    }
+                    self.active_modal = ActiveModal::None;
+                    self.save();
+                }
+            }
+            Message::DeleteProject(id) => {
+                self.data.projects.retain(|p| p.id != id || p.is_default);
+                self.active_modal = ActiveModal::None;
+                self.save();
+            }
+
+            // Bookmarks
+            Message::BmScopeChanged(scope) => self.bm_scope = scope,
+            Message::BmSearchChanged(q) => self.bm_search = q,
+            Message::BmViewModeChanged(m) => self.bm_view_mode = m,
+            Message::BmSortModeChanged(m) => self.bm_sort_mode = m,
+            Message::BmUrlChanged(v) => {
+                self.bm_url_input = v;
+                self.bm_error = None;
+            }
+            Message::BmTitleChanged(v) => self.bm_title_input = v,
+            Message::BmExcerptChanged(v) => self.bm_excerpt_input = v,
+            Message::BmTagsChanged(v) => self.bm_tags_input = v,
+            Message::BmCollectionChanged(v) => self.bm_collection_input = v,
+            Message::BmTypeChanged(t) => self.bm_type_input = t,
+            Message::SaveBookmark => {
+                if let Some(url) = sanitize_http_url(&self.bm_url_input) {
+                    let domain = extract_domain(&url);
+                    let title = if self.bm_title_input.trim().is_empty() {
+                        domain.clone()
+                    } else {
+                        self.bm_title_input.trim().to_string()
+                    };
+                    let tags_raw: Vec<String> = self
+                        .bm_tags_input
+                        .split(',')
+                        .map(|s| s.to_string())
+                        .collect();
+                    let tags = normalize_tags(&tags_raw);
+                    let now = Utc::now().timestamp();
+
+                    match &self.active_modal {
+                        ActiveModal::BookmarkForm(Some(id)) => {
+                            if let Some(bm) = self.data.bookmarks.iter_mut().find(|b| &b.id == id) {
+                                bm.url = url;
+                                bm.domain = domain;
+                                bm.title = title;
+                                bm.excerpt = self.bm_excerpt_input.trim().to_string();
+                                bm.collection_id = self.bm_collection_input.clone();
+                                bm.content_type = self.bm_type_input;
+                                bm.tags = tags;
+                                bm.cover_color = self.bm_type_input.color_hex().to_string();
+                                bm.updated_at = now;
+                            }
+                        }
+                        ActiveModal::BookmarkForm(None) => {
+                            self.data.bookmarks.insert(
+                                0,
+                                Bookmark {
+                                    id: Uuid::new_v4().to_string(),
+                                    owner_id: self.current_uid(),
+                                    url,
+                                    domain,
+                                    title,
+                                    excerpt: self.bm_excerpt_input.trim().to_string(),
+                                    collection_id: self.bm_collection_input.clone(),
+                                    content_type: self.bm_type_input,
+                                    tags,
+                                    cover_color: self.bm_type_input.color_hex().to_string(),
+                                    favorite: false,
+                                    archived: false,
+                                    created_at: now,
+                                    updated_at: now,
+                                },
+                            );
+                        }
+                        _ => {}
+                    }
+                    self.active_modal = ActiveModal::None;
+                    self.save();
+                } else {
+                    self.bm_error = Some("URL không hợp lệ (ví dụ: https://iced.rs)".to_string());
+                }
+            }
+            Message::ToggleBookmarkFavorite(id) => {
+                if let Some(bm) = self.data.bookmarks.iter_mut().find(|b| b.id == id) {
+                    bm.favorite = !bm.favorite;
+                    bm.updated_at = Utc::now().timestamp();
+                    self.save();
+                }
+            }
+            Message::ToggleBookmarkArchive(id) => {
+                if let Some(bm) = self.data.bookmarks.iter_mut().find(|b| b.id == id) {
+                    bm.archived = !bm.archived;
+                    bm.updated_at = Utc::now().timestamp();
+                    self.save();
+                }
+            }
+            Message::DeleteBookmark(id) => {
+                self.data.bookmarks.retain(|b| b.id != id);
+                self.active_modal = ActiveModal::None;
+                self.save();
+            }
+            Message::OpenBookmarkUrl(url) => {
+                let _ = open::that(url);
+            }
+
+            // Collections
+            Message::ColNameChanged(v) => self.col_name_input = v,
+            Message::ColColorChanged(v) => self.col_color_input = v,
+            Message::SaveCollection => {
+                let name = self.col_name_input.trim().to_string();
+                if !name.is_empty() {
+                    let now = Utc::now().timestamp();
+                    match &self.active_modal {
+                        ActiveModal::CollectionForm(Some(id)) => {
+                            if let Some(c) = self.data.collections.iter_mut().find(|c| &c.id == id) {
+                                c.name = name;
+                                c.color = self.col_color_input.clone();
+                                c.updated_at = now;
+                            }
+                        }
+                        ActiveModal::CollectionForm(None) => {
+                            let max_pos = self
+                                .data
+                                .collections
+                                .iter()
+                                .map(|c| c.position)
+                                .max()
+                                .unwrap_or(0);
+                            self.data.collections.push(BookmarkCollection {
+                                id: Uuid::new_v4().to_string(),
+                                owner_id: self.current_uid(),
+                                name,
+                                color: self.col_color_input.clone(),
+                                position: max_pos + 1000,
+                                created_at: now,
+                                updated_at: now,
+                            });
+                        }
+                        _ => {}
+                    }
+                    self.active_modal = ActiveModal::None;
+                    self.save();
+                }
+            }
+            Message::DeleteCollection(id) => {
+                self.data.collections.retain(|c| c.id != id);
+                for bm in &mut self.data.bookmarks {
+                    if bm.collection_id == id {
+                        bm.collection_id.clear();
+                    }
+                }
+                self.bm_scope = BookmarkFilterScope::All;
+                self.active_modal = ActiveModal::None;
+                self.save();
+            }
+
+            // Calendar
+            Message::CalendarPrevMonth => {
+                if self.calendar_month == 1 {
+                    self.calendar_month = 12;
+                    self.calendar_year -= 1;
+                } else {
+                    self.calendar_month -= 1;
+                }
+            }
+            Message::CalendarNextMonth => {
+                if self.calendar_month == 12 {
+                    self.calendar_month = 1;
+                    self.calendar_year += 1;
+                } else {
+                    self.calendar_month += 1;
+                }
+            }
+            Message::CalendarToday => {
+                let now = Local::now();
+                self.calendar_year = now.year();
+                self.calendar_month = now.month();
+            }
+
+            // Command Palette
+            Message::CommandQueryChanged(q) => self.command_query = q,
+
+            // Turso Sync
+            Message::TursoLoaded(Ok(remote_data)) => {
+                self.data = remote_data;
+                if self.active_board_id.is_empty()
+                    || !self.data.boards.iter().any(|b| b.id == self.active_board_id)
+                {
+                    self.active_board_id = self
+                        .data
+                        .boards
+                        .iter()
+                        .find(|b| !b.archived)
+                        .map(|b| b.id.clone())
+                        .unwrap_or_default();
+                }
+            }
+            Message::TursoLoaded(Err(_)) | Message::TursoSaved(_) => {}
+        }
+        if self.pending_save {
+            self.pending_save = false;
+            return Task::perform(
+                storage::save_to_turso(self.data.clone()),
+                Message::TursoSaved,
+            );
+        }
+        Task::none()
+    }
+
+    pub fn filtered_cards(&self) -> Vec<&BoardCard> {
+        let q = self.filters.query.trim().to_lowercase();
+        self.data
+            .cards
+            .iter()
+            .filter(|c| {
+                if c.board_id != self.active_board_id {
+                    return false;
+                }
+                if !self.filters.show_archived && c.archived {
+                    return false;
+                }
+                if self.filters.project_id != "all" && c.project_id != self.filters.project_id {
+                    return false;
+                }
+                if let Some(p) = self.filters.priority {
+                    if c.priority != p {
+                        return false;
+                    }
+                }
+                if self.filters.due_status != DueStatusFilter::All {
+                    let state = get_due_state(&c.due_date, c.is_completed);
+                    let matches = match self.filters.due_status {
+                        DueStatusFilter::All => true,
+                        DueStatusFilter::Overdue => state == DueState::Overdue,
+                        DueStatusFilter::Today => state == DueState::Today,
+                        DueStatusFilter::Upcoming => state == DueState::Upcoming,
+                        DueStatusFilter::None => state == DueState::None,
+                        DueStatusFilter::Completed => state == DueState::Completed,
+                    };
+                    if !matches {
+                        return false;
+                    }
+                }
+                if !q.is_empty()
+                    && !c.title.to_lowercase().contains(&q)
+                    && !c.description.to_lowercase().contains(&q)
+                {
+                    return false;
+                }
+                true
+            })
+            .collect()
+    }
+
+    pub fn view(&self) -> Element<'_, Message> {
+        if self.data.user.is_none() {
+            return views::auth_gate::view(self);
+        }
+
+        let header = self.view_header();
+
+        let main_content: Element<'_, Message> = match self.active_section {
+            WorkspaceSection::Kanban => match self.view_mode {
+                ViewMode::Board => views::kanban_board::view(self),
+                ViewMode::Calendar => views::calendar_view::view(self),
+            },
+            WorkspaceSection::Bookmarks => views::bookmark_manager::view(self),
+            WorkspaceSection::Projects => views::projects_view::view(self),
+        };
+
+        let base = column![header, main_content].width(Length::Fill).height(Length::Fill);
+
+        if matches!(self.active_modal, ActiveModal::None) {
+            base.into()
+        } else {
+            let modal_overlay = views::modals::view(self);
+            stack![base, modal_overlay].into()
+        }
+    }
+
+    fn view_header(&self) -> Element<'_, Message> {
+        let brand = row![
+            text("Boardmark").size(18).color(iced::Color::WHITE),
+        ]
+        .align_y(Alignment::Center);
+
+        let nav_kanban = button(text("Bảng Kanban").size(14))
+            .style(theme::dark_header_button(self.active_section == WorkspaceSection::Kanban))
+            .padding([6, 12])
+            .on_press(Message::SwitchSection(WorkspaceSection::Kanban));
+
+        let nav_bookmarks = button(text("Dấu trang").size(14))
+            .style(theme::dark_header_button(self.active_section == WorkspaceSection::Bookmarks))
+            .padding([6, 12])
+            .on_press(Message::SwitchSection(WorkspaceSection::Bookmarks));
+
+        let nav_projects = button(text("Dự án & Bảng").size(14))
+            .style(theme::dark_header_button(self.active_section == WorkspaceSection::Projects))
+            .padding([6, 12])
+            .on_press(Message::SwitchSection(WorkspaceSection::Projects));
+
+        let cmd_btn = button(text("Tìm nhanh (Cmd+K)").size(13))
+            .style(theme::dark_header_button(false))
+            .padding([6, 12])
+            .on_press(Message::OpenModal(ActiveModal::CommandPalette));
+
+        let user_name = self.current_user_name();
+        let signout_btn = button(text(format!("{} · Thoát", user_name)).size(13))
+            .style(theme::dark_header_button(false))
+            .padding([6, 12])
+            .on_press(Message::SignOut);
+
+        let bar = row![
+            brand,
+            nav_kanban,
+            nav_bookmarks,
+            nav_projects,
+            iced::widget::horizontal_space(),
+            cmd_btn,
+            signout_btn,
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center)
+        .padding([10, 20]);
+
+        container(bar)
+            .width(Length::Fill)
+            .style(theme::header_bar)
+            .into()
+    }
+}

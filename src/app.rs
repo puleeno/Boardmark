@@ -1,5 +1,5 @@
 use chrono::{Datelike, Local, Utc};
-use iced::widget::{button, column, container, row, stack, text, text_editor};
+use iced::widget::{button, column, container, mouse_area, row, stack, text, text_editor};
 use iced::{Alignment, Color, Element, Length, Subscription, Task};
 use uuid::Uuid;
 
@@ -144,6 +144,7 @@ pub struct BoardmarkApp {
     pub command_query: String,
     pub pending_save: bool,
     pub sync_status: Option<String>,
+    last_titlebar_press: Option<std::time::Instant>,
     pub window_state: storage::WindowState,
 
     // Trello API Import
@@ -169,6 +170,9 @@ pub enum Message {
     SignInLocal,
     SignOut,
     ToggleTheme,
+
+    // Window chrome (custom titlebar)
+    TitlebarDrag,
 
     // Navigation
     SwitchSection(WorkspaceSection),
@@ -348,6 +352,7 @@ impl BoardmarkApp {
             command_query: String::new(),
             pending_save: false,
             sync_status: None,
+            last_titlebar_press: None,
             window_state: storage::load_window_state(),
             trello_api_key: String::new(),
             trello_token: String::new(),
@@ -467,6 +472,21 @@ impl BoardmarkApp {
             Message::ToggleTheme => {
                 self.data.dark_mode = !self.data.dark_mode;
                 self.save();
+            }
+
+            // Window chrome
+            Message::TitlebarDrag => {
+                let now = std::time::Instant::now();
+                let is_double = self
+                    .last_titlebar_press
+                    .map(|t| now.duration_since(t).as_millis() < 400)
+                    .unwrap_or(false);
+                self.last_titlebar_press = Some(now);
+                if is_double {
+                    crate::window_chrome::zoom_window();
+                } else {
+                    crate::window_chrome::drag_window();
+                }
             }
 
             Message::SwitchSection(sec) => {
@@ -1359,38 +1379,81 @@ impl BoardmarkApp {
 
     pub fn view(&self) -> Element<'_, Message> {
         theme::set_dark(self.data.dark_mode);
+
         if self.data.user.is_none() {
-            return views::auth_gate::view(self);
-        }
-
-        let header = self.view_header();
-
-        let main_content: Element<'_, Message> = match self.active_section {
-            WorkspaceSection::Kanban => match self.view_mode {
-                ViewMode::Board => views::kanban_board::view(self),
-                ViewMode::Calendar => views::calendar_view::view(self),
-            },
-            WorkspaceSection::Bookmarks => views::bookmark_manager::view(self),
-            WorkspaceSection::Notes => views::notes_view::view(self),
-            WorkspaceSection::Projects => views::projects_view::view(self),
-        };
-
-        let status_bar = self.view_status_bar();
-        let base = container(
-            column![header, main_content, status_bar]
+            return column![self.view_titlebar(), views::auth_gate::view(self)]
                 .width(Length::Fill)
-                .height(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(theme::app_background);
-
-        if matches!(self.active_modal, ActiveModal::None) {
-            base.into()
-        } else {
-            let modal_overlay = views::modals::view(self);
-            stack![base, modal_overlay].into()
+                .height(Length::Fill)
+                .into();
         }
+
+        {
+            let header = self.view_header();
+
+            let main_content: Element<'_, Message> = match self.active_section {
+                WorkspaceSection::Kanban => match self.view_mode {
+                    ViewMode::Board => views::kanban_board::view(self),
+                    ViewMode::Calendar => views::calendar_view::view(self),
+                },
+                WorkspaceSection::Bookmarks => views::bookmark_manager::view(self),
+                WorkspaceSection::Notes => views::notes_view::view(self),
+                WorkspaceSection::Projects => views::projects_view::view(self),
+            };
+
+            let status_bar = self.view_status_bar();
+            let base = container(
+                column![header, main_content, status_bar]
+                    .width(Length::Fill)
+                    .height(Length::Fill),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(theme::app_background);
+
+            if matches!(self.active_modal, ActiveModal::None) {
+                return base.into();
+            }
+            let modal_overlay = views::modals::view(self);
+            return stack![base, modal_overlay].into();
+        }
+    }
+
+    /// Slim custom titlebar: drag area under the native macOS traffic lights.
+    fn view_titlebar(&self) -> Element<'_, Message> {
+        let drag_zone = mouse_area(
+            container(
+                text("Boardmark")
+                    .size(12)
+                    .color(theme::text_muted()),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+        )
+        .on_press(Message::TitlebarDrag);
+
+        let bar = row![drag_zone]
+            .width(Length::Fill)
+            .height(Length::Fixed(30.0))
+            .align_y(Alignment::Center);
+
+        container(bar)
+            .width(Length::Fill)
+            .style(|_t| iced::widget::container::Style {
+                background: Some(iced::Background::Color(if theme::is_dark() {
+                    Color::from_rgba8(10, 15, 28, 0.9)
+                } else {
+                    Color::from_rgba8(255, 255, 255, 0.92)
+                })),
+                border: iced::Border {
+                    color: theme::border(),
+                    width: 1.0,
+                    radius: 0.0.into(),
+                },
+                ..Default::default()
+            })
+            .into()
     }
 
     fn nav_pill<'a>(
@@ -1536,13 +1599,25 @@ impl BoardmarkApp {
             .padding(9)
             .on_press(Message::SignOut);
 
-        let bar = row![
-            brand,
+        // Drag regions: brand area + flexible middle space + the top strip
+        // that sits under the native traffic-light buttons.
+        let drag_brand = mouse_area(brand).on_press(Message::TitlebarDrag);
+        let drag_space = mouse_area(iced::widget::horizontal_space())
+            .on_press(Message::TitlebarDrag);
+        let drag_top = mouse_area(
+            container(text(" "))
+                .width(Length::Fill)
+                .height(Length::Fixed(24.0)),
+        )
+        .on_press(Message::TitlebarDrag);
+
+        let controls = row![
+            drag_brand,
             nav_kanban,
             nav_bookmarks,
             nav_notes,
             nav_projects,
-            iced::widget::horizontal_space(),
+            drag_space,
             cmd_btn,
             user_chip,
             theme_btn,
@@ -1550,7 +1625,12 @@ impl BoardmarkApp {
         ]
         .spacing(8)
         .align_y(Alignment::Center)
-        .padding([12, 20]);
+        .padding([8, 20]);
+
+        let bar = column![drag_top, controls]
+            .spacing(0)
+            .align_x(Alignment::Start)
+            .width(Length::Fill);
 
         container(bar)
             .width(Length::Fill)

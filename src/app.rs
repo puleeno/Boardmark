@@ -1,6 +1,6 @@
 use chrono::{Datelike, Local, Utc};
 use iced::widget::{column, container, row, stack, text, button};
-use iced::{Alignment, Element, Length, Task};
+use iced::{Alignment, Element, Length, Subscription, Task};
 use uuid::Uuid;
 
 use crate::models::bookmark::{
@@ -99,6 +99,7 @@ pub struct BoardmarkApp {
     pub command_query: String,
     pub pending_save: bool,
     pub dark_mode: bool,
+    pub window_state: storage::WindowState,
 }
 
 #[derive(Debug, Clone)]
@@ -209,6 +210,7 @@ pub enum Message {
     TursoLoaded(Result<WorkspaceData, String>),
     TursoSaved(Result<(), String>),
     ToggleDarkMode,
+    WindowEvent(iced::window::Event),
 }
 
 impl BoardmarkApp {
@@ -276,9 +278,25 @@ impl BoardmarkApp {
             command_query: String::new(),
             pending_save: false,
             dark_mode: false,
+            window_state: storage::load_window_state(),
         };
 
         (app, Task::perform(storage::load_from_turso(), Message::TursoLoaded))
+    }
+
+    pub fn subscription(&self) -> Subscription<Message> {
+        let resize_sub = iced::window::resize_events()
+            .map(|(_id, size)| Message::WindowEvent(iced::window::Event::Resized(size)));
+
+        let move_sub = iced::event::listen_with(|event, _status, _id| {
+            if let iced::Event::Window(iced::window::Event::Moved(point)) = event {
+                Some(Message::WindowEvent(iced::window::Event::Moved(point)))
+            } else {
+                None
+            }
+        });
+
+        Subscription::batch([resize_sub, move_sub])
     }
 
     pub fn title(&self) -> String {
@@ -1046,6 +1064,19 @@ impl BoardmarkApp {
             Message::ToggleDarkMode => {
                 self.dark_mode = !self.dark_mode;
             }
+            Message::WindowEvent(event) => match event {
+                iced::window::Event::Resized(size) => {
+                    self.window_state.width = size.width;
+                    self.window_state.height = size.height;
+                    storage::save_window_state(&self.window_state);
+                }
+                iced::window::Event::Moved(point) => {
+                    self.window_state.x = Some(point.x);
+                    self.window_state.y = Some(point.y);
+                    storage::save_window_state(&self.window_state);
+                }
+                _ => {}
+            },
         }
         if self.pending_save {
             self.pending_save = false;

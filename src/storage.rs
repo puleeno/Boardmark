@@ -360,6 +360,54 @@ impl WorkspaceData {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WindowState {
+    pub width: f32,
+    pub height: f32,
+    pub x: Option<f32>,
+    pub y: Option<f32>,
+}
+
+impl Default for WindowState {
+    fn default() -> Self {
+        Self {
+            width: 1280.0,
+            height: 820.0,
+            x: None,
+            y: None,
+        }
+    }
+}
+
+fn window_state_path() -> PathBuf {
+    if let Some(proj_dirs) = ProjectDirs::from("app", "Boardmark", "Boardmark") {
+        let dir = proj_dirs.data_dir();
+        let _ = fs::create_dir_all(dir);
+        dir.join("window_state.json")
+    } else {
+        PathBuf::from("boardmark_window_state.json")
+    }
+}
+
+pub fn load_window_state() -> WindowState {
+    let path = window_state_path();
+    if let Ok(content) = fs::read_to_string(&path) {
+        if let Ok(mut ws) = serde_json::from_str::<WindowState>(&content) {
+            ws.width = ws.width.max(600.0);
+            ws.height = ws.height.max(400.0);
+            return ws;
+        }
+    }
+    WindowState::default()
+}
+
+pub fn save_window_state(ws: &WindowState) {
+    let path = window_state_path();
+    if let Ok(json) = serde_json::to_string_pretty(ws) {
+        let _ = fs::write(path, json);
+    }
+}
+
 fn data_file_path() -> PathBuf {
     if let Some(proj_dirs) = ProjectDirs::from("app", "Boardmark", "Boardmark") {
         let dir = proj_dirs.data_dir();

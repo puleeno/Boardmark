@@ -28,20 +28,32 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             .padding([6, 10])
             .width(Length::Fixed(180.0))
             .size(13),
-        button(text("Bảng").size(13))
-            .style(theme::dark_header_button(app.view_mode == ViewMode::Board))
-            .padding([6, 12])
-            .on_press(Message::SwitchViewMode(ViewMode::Board)),
-        button(text("Lịch").size(13))
-            .style(theme::dark_header_button(app.view_mode == ViewMode::Calendar))
-            .padding([6, 12])
-            .on_press(Message::SwitchViewMode(ViewMode::Calendar)),
-        button(text("Cài đặt bảng").size(13))
-            .style(theme::dark_header_button(false))
-            .padding([6, 12])
-            .on_press(Message::OpenModal(ActiveModal::BoardSettings(
-                board.map(|b| b.id.clone()),
-            ))),
+        button(
+            row![crate::icons::kanban(14.0, Color::WHITE), text("Bảng").size(13)]
+                .spacing(6)
+                .align_y(Alignment::Center),
+        )
+        .style(theme::dark_header_button(app.view_mode == ViewMode::Board))
+        .padding([6, 12])
+        .on_press(Message::SwitchViewMode(ViewMode::Board)),
+        button(
+            row![crate::icons::calendar(14.0, Color::WHITE), text("Lịch").size(13)]
+                .spacing(6)
+                .align_y(Alignment::Center),
+        )
+        .style(theme::dark_header_button(app.view_mode == ViewMode::Calendar))
+        .padding([6, 12])
+        .on_press(Message::SwitchViewMode(ViewMode::Calendar)),
+        button(
+            row![crate::icons::settings(14.0, Color::WHITE), text("Cài đặt bảng").size(13)]
+                .spacing(6)
+                .align_y(Alignment::Center),
+        )
+        .style(theme::dark_header_button(false))
+        .padding([6, 12])
+        .on_press(Message::OpenModal(ActiveModal::BoardSettings(
+            board.map(|b| b.id.clone()),
+        ))),
     ]
     .spacing(10)
     .align_y(Alignment::Center)

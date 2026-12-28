@@ -1408,35 +1408,81 @@ impl BoardmarkApp {
         ]
         .align_y(Alignment::Center);
 
-        let nav_kanban = button(text("Bảng Kanban").size(14))
-            .style(theme::dark_header_button(self.active_section == WorkspaceSection::Kanban))
-            .padding([6, 12])
-            .on_press(Message::SwitchSection(WorkspaceSection::Kanban));
+        let nav_kanban = button(
+            row![
+                crate::icons::kanban(16.0, iced::Color::WHITE),
+                text("Bảng Kanban").size(14),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::dark_header_button(self.active_section == WorkspaceSection::Kanban))
+        .padding([6, 12])
+        .on_press(Message::SwitchSection(WorkspaceSection::Kanban));
 
-        let nav_bookmarks = button(text("Dấu trang").size(14))
-            .style(theme::dark_header_button(self.active_section == WorkspaceSection::Bookmarks))
-            .padding([6, 12])
-            .on_press(Message::SwitchSection(WorkspaceSection::Bookmarks));
+        let nav_bookmarks = button(
+            row![
+                crate::icons::bookmark(16.0, iced::Color::WHITE),
+                text("Dấu trang").size(14),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::dark_header_button(self.active_section == WorkspaceSection::Bookmarks))
+        .padding([6, 12])
+        .on_press(Message::SwitchSection(WorkspaceSection::Bookmarks));
 
-        let nav_notes = button(text("Ghi chú").size(14))
-            .style(theme::dark_header_button(self.active_section == WorkspaceSection::Notes))
-            .padding([6, 12])
-            .on_press(Message::SwitchSection(WorkspaceSection::Notes));
+        let nav_notes = button(
+            row![
+                crate::icons::note(16.0, iced::Color::WHITE),
+                text("Ghi chú").size(14),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::dark_header_button(self.active_section == WorkspaceSection::Notes))
+        .padding([6, 12])
+        .on_press(Message::SwitchSection(WorkspaceSection::Notes));
 
-        let nav_projects = button(text("Dự án & Bảng").size(14))
-            .style(theme::dark_header_button(self.active_section == WorkspaceSection::Projects))
-            .padding([6, 12])
-            .on_press(Message::SwitchSection(WorkspaceSection::Projects));
+        let nav_projects = button(
+            row![
+                crate::icons::folder(16.0, iced::Color::WHITE),
+                text("Dự án & Bảng").size(14),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::dark_header_button(self.active_section == WorkspaceSection::Projects))
+        .padding([6, 12])
+        .on_press(Message::SwitchSection(WorkspaceSection::Projects));
 
-        let cmd_btn = button(text("Tìm nhanh (Cmd+K)").size(13))
-            .style(theme::dark_header_button(false))
-            .padding([6, 12])
-            .on_press(Message::OpenModal(ActiveModal::CommandPalette));
+        let cmd_btn = button(
+            row![
+                crate::icons::search(15.0, iced::Color::WHITE),
+                text("Tìm nhanh").size(13),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::dark_header_button(false))
+        .padding([6, 12])
+        .on_press(Message::OpenModal(ActiveModal::CommandPalette));
 
-        let theme_btn = button(text(if self.dark_mode { "☀ Sáng" } else { "🌙 Tối" }).size(13))
-            .style(theme::dark_header_button(false))
-            .padding([6, 12])
-            .on_press(Message::ToggleDarkMode);
+        let theme_btn = button(
+            row![
+                if self.dark_mode {
+                    crate::icons::sun(15.0, iced::Color::WHITE)
+                } else {
+                    crate::icons::moon(15.0, iced::Color::WHITE)
+                },
+                text(if self.dark_mode { "Sáng" } else { "Tối" }).size(13),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::dark_header_button(false))
+        .padding([6, 12])
+        .on_press(Message::ToggleDarkMode);
 
         let user_name = self.current_user_name();
         let signout_btn = button(text(format!("{} · Thoát", user_name)).size(13))

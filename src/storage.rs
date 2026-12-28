@@ -366,6 +366,7 @@ impl WorkspaceData {
                 owner_id: uid.to_string(),
                 title: "Ghi chú chào mừng Boardmark".to_string(),
                 content: "Đây là nơi lưu nhanh ý tưởng, tài liệu cuộc họp và ghi chú cá nhân.\n\nMọi thay đổi đều được lưu tự động vào local SQLite và đồng bộ lên Turso.".to_string(),
+                checklist: vec![],
                 color: "#1D63D8".to_string(),
                 pinned: true,
                 archived: false,

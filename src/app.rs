@@ -10,6 +10,7 @@ use crate::models::bookmark::{
     BookmarkContentType, BookmarkSortMode, COLLECTION_COLORS,
 };
 use crate::models::contact::{Contact, CONTACT_COLORS};
+use crate::models::note::NoteChecklistItem;
 use crate::models::kanban::{
     BackgroundType, Board, BoardCard, BoardList, CardComment, CardFilters,
     CardPriority, ChecklistItem, Project, ViewMode, WorkspaceSection,
@@ -228,6 +229,7 @@ pub struct BoardmarkApp {
     pub note_search: String,
     pub note_title_input: String,
     pub note_content_input: text_editor::Content,
+    pub note_checklist_text: String,
 
     // Contacts
     pub contact_query: String,
@@ -378,6 +380,10 @@ pub enum Message {
     NoteSearchChanged(String),
     NoteTitleChanged(String),
     NoteContentAction(text_editor::Action),
+    NoteChecklistTextChanged(String),
+    AddNoteChecklistItem,
+    ToggleNoteChecklistItem(String),
+    DeleteNoteChecklistItem(String),
     ToggleNotePin(String),
     DeleteNote(String),
 
@@ -475,6 +481,7 @@ impl BoardmarkApp {
             note_search: String::new(),
             note_title_input: String::new(),
             note_content_input: text_editor::Content::new(),
+            note_checklist_text: String::new(),
 
             contact_query: String::new(),
             contact_inputs: ContactInputs {
@@ -1813,6 +1820,7 @@ impl BoardmarkApp {
                     self.note_title_input = note.title.clone();
                     self.note_content_input = text_editor::Content::with_text(&note.content);
                 }
+                self.note_checklist_text.clear();
             }
             Message::CreateNote => {
                 let now = Utc::now().timestamp();
@@ -1834,6 +1842,7 @@ impl BoardmarkApp {
                 self.active_note_id = Some(new_id);
                 self.note_title_input = i18n::tr(self.lang(), "New note title");
                 self.note_content_input = text_editor::Content::new();
+                self.note_checklist_text.clear();
                 self.save();
             }
             Message::NoteSearchChanged(q) => {
@@ -1860,6 +1869,51 @@ impl BoardmarkApp {
                             note.updated_at = Utc::now().timestamp();
                             self.save();
                         }
+                    }
+                }
+            }
+            Message::NoteChecklistTextChanged(v) => self.note_checklist_text = v,
+            Message::AddNoteChecklistItem => {
+                let text = self.note_checklist_text.trim().to_string();
+                if !text.is_empty() {
+                    if let Some(id) = &self.active_note_id {
+                        if let Some(note) =
+                            self.data.notes.iter_mut().find(|n| &n.id == id)
+                        {
+                            let max_pos =
+                                note.checklist.iter().map(|i| i.position).max().unwrap_or(0);
+                            note.checklist.push(NoteChecklistItem {
+                                id: Uuid::new_v4().to_string(),
+                                text,
+                                done: false,
+                                position: max_pos + 1000,
+                            });
+                            note.updated_at = Utc::now().timestamp();
+                            self.note_checklist_text.clear();
+                            self.save();
+                        }
+                    }
+                }
+            }
+            Message::ToggleNoteChecklistItem(item_id) => {
+                for note in self.data.notes.iter_mut() {
+                    if let Some(item) =
+                        note.checklist.iter_mut().find(|i| i.id == item_id)
+                    {
+                        item.done = !item.done;
+                        note.updated_at = Utc::now().timestamp();
+                        self.save();
+                        break;
+                    }
+                }
+            }
+            Message::DeleteNoteChecklistItem(item_id) => {
+                for note in self.data.notes.iter_mut() {
+                    if note.checklist.iter().any(|i| i.id == item_id) {
+                        note.checklist.retain(|i| i.id != item_id);
+                        note.updated_at = Utc::now().timestamp();
+                        self.save();
+                        break;
                     }
                 }
             }

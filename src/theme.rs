@@ -192,7 +192,11 @@ fn field_bg() -> Color {
 
 pub fn app_background(_theme: &iced::Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(bg_base())),
+        background: Some(Background::Color(if is_dark() {
+            bg_base()
+        } else {
+            Color::from_rgb8(238, 241, 248)
+        })),
         ..Default::default()
     }
 }

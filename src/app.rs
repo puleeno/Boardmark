@@ -144,6 +144,7 @@ pub struct BoardmarkApp {
     pub command_query: String,
     pub pending_save: bool,
     pub sync_status: Option<String>,
+    last_titlebar_press: Option<std::time::Instant>,
     pub window_state: storage::WindowState,
 
     // Trello API Import
@@ -351,6 +352,7 @@ impl BoardmarkApp {
             command_query: String::new(),
             pending_save: false,
             sync_status: None,
+            last_titlebar_press: None,
             window_state: storage::load_window_state(),
             trello_api_key: String::new(),
             trello_token: String::new(),
@@ -473,7 +475,19 @@ impl BoardmarkApp {
             }
 
             // Window chrome
-            Message::TitlebarDrag => crate::window_chrome::drag_window(),
+            Message::TitlebarDrag => {
+                let now = std::time::Instant::now();
+                let is_double = self
+                    .last_titlebar_press
+                    .map(|t| now.duration_since(t).as_millis() < 400)
+                    .unwrap_or(false);
+                self.last_titlebar_press = Some(now);
+                if is_double {
+                    crate::window_chrome::zoom_window();
+                } else {
+                    crate::window_chrome::drag_window();
+                }
+            }
 
             Message::SwitchSection(sec) => {
                 self.active_section = sec;
@@ -1366,9 +1380,14 @@ impl BoardmarkApp {
     pub fn view(&self) -> Element<'_, Message> {
         theme::set_dark(self.data.dark_mode);
 
-        let body: Element<'_, Message> = if self.data.user.is_none() {
-            views::auth_gate::view(self)
-        } else {
+        if self.data.user.is_none() {
+            return column![self.view_titlebar(), views::auth_gate::view(self)]
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into();
+        }
+
+        {
             let header = self.view_header();
 
             let main_content: Element<'_, Message> = match self.active_section {
@@ -1392,17 +1411,11 @@ impl BoardmarkApp {
             .style(theme::app_background);
 
             if matches!(self.active_modal, ActiveModal::None) {
-                base.into()
-            } else {
-                let modal_overlay = views::modals::view(self);
-                stack![base, modal_overlay].into()
+                return base.into();
             }
-        };
-
-        column![self.view_titlebar(), body]
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into()
+            let modal_overlay = views::modals::view(self);
+            return stack![base, modal_overlay].into();
+        }
     }
 
     /// Slim custom titlebar: drag area under the native macOS traffic lights.
@@ -1586,13 +1599,24 @@ impl BoardmarkApp {
             .padding(9)
             .on_press(Message::SignOut);
 
+        // Reserve the left strip for the native macOS traffic-light buttons.
+        let traffic_light_space =
+            container(text("")).width(Length::Fixed(72.0)).height(Length::Fixed(1.0));
+
+        // Drag regions: brand area + flexible middle space. Buttons keep
+        // their own clicks; empty header areas drag the window.
+        let drag_brand = mouse_area(brand).on_press(Message::TitlebarDrag);
+        let drag_space = mouse_area(iced::widget::horizontal_space())
+            .on_press(Message::TitlebarDrag);
+
         let bar = row![
-            brand,
+            traffic_light_space,
+            drag_brand,
             nav_kanban,
             nav_bookmarks,
             nav_notes,
             nav_projects,
-            iced::widget::horizontal_space(),
+            drag_space,
             cmd_btn,
             user_chip,
             theme_btn,

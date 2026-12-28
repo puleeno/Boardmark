@@ -5,7 +5,9 @@
 mod imp {
     use objc2::rc::Retained;
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSApp, NSEvent, NSEventType, NSWindow};
+    use objc2_app_kit::{
+        NSApp, NSEvent, NSEventType, NSWindow, NSWindowStyleMask,
+    };
 
     fn app() -> Retained<objc2_app_kit::NSApplication> {
         // SAFETY: only called from the iced event loop on the main thread.
@@ -47,11 +49,23 @@ mod imp {
         )
     }
 
+    /// Green-button behavior: zoom, or leave fullscreen when fullscreen.
+    pub fn zoom_window() {
+        let Some(win) = main_window() else {
+            return;
+        };
+        if win.styleMask().contains(NSWindowStyleMask::FullScreen) {
+            win.toggleFullScreen(None);
+        } else {
+            win.zoom(None);
+        }
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
 mod imp {
     pub fn drag_window() {}
+    pub fn zoom_window() {}
 }
 
-pub use imp::drag_window;
+pub use imp::{drag_window, zoom_window};

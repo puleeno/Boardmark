@@ -9,6 +9,7 @@ use crate::models::bookmark::{
     extract_domain, normalize_tags, sanitize_http_url, Bookmark, BookmarkCollection,
     BookmarkContentType, BookmarkSortMode, COLLECTION_COLORS,
 };
+use crate::models::account::{Account, AccountType, ACCOUNT_TYPE_COLORS};
 use crate::models::contact::{Contact, CONTACT_COLORS};
 use crate::models::note::NoteChecklistItem;
 use crate::models::kanban::{
@@ -38,6 +39,9 @@ pub enum ActiveModal {
     CommandPalette,
     TrelloImport,
     ContactForm(Option<String>), // None = create, Some(id) = edit
+    AccountForm(Option<String>), // None = create, Some(id) = edit
+    AccountTypes,                // quản lý loại tài khoản
+    AccountTypeForm(Option<String>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +79,83 @@ pub struct ContactInputs {
     pub color: String,
     pub group: String,
     pub favorite: bool,
+}
+
+/// Field của form tài khoản — password/các câu trả lời/codes ở dạng
+/// plaintext trong input, chỉ mã hoá khi lưu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountField {
+    Name,
+    Username,
+    Password,
+    Url,
+    App,
+    PasswordHint,
+    SecQ1,
+    SecA1,
+    SecQ2,
+    SecA2,
+    SecQ3,
+    SecA3,
+    BackupCodes,
+    LoginCode,
+    Notes,
+    TypeId,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AccountInputs {
+    pub name: String,
+    pub username: String,
+    pub password: String,
+    pub url: String,
+    pub app: String,
+    pub password_hint: String,
+    pub sec_q1: String,
+    pub sec_a1: String,
+    pub sec_q2: String,
+    pub sec_a2: String,
+    pub sec_q3: String,
+    pub sec_a3: String,
+    pub backup_codes: String,
+    pub login_code: String,
+    pub notes: String,
+    pub type_id: String,
+    pub favorite: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AccountTypeInputs {
+    pub name: String,
+    pub color: String,
+}
+
+/// Điền form sửa tài khoản: giải mã các trường nhạy cảm bằng salt của build
+/// hiện tại. Build khác salt sẽ thấy các trường này trống.
+fn account_inputs_from(a: &Account) -> AccountInputs {
+    let dec = |s: &str| crate::crypto::decrypt(s).unwrap_or_default();
+    AccountInputs {
+        name: a.name.clone(),
+        username: a.username.clone(),
+        password: dec(&a.password),
+        url: a.url.clone(),
+        app: a.app.clone(),
+        password_hint: a.password_hint.clone(),
+        sec_q1: a.sec_q1.clone(),
+        sec_a1: dec(&a.sec_a1),
+        sec_q2: a.sec_q2.clone(),
+        sec_a2: dec(&a.sec_a2),
+        sec_q3: a.sec_q3.clone(),
+        sec_a3: dec(&a.sec_a3),
+        backup_codes: dec(&a.backup_codes)
+            .lines()
+            .collect::<Vec<_>>()
+            .join(", "),
+        login_code: dec(&a.login_code),
+        notes: a.notes.clone(),
+        type_id: a.type_id.clone(),
+        favorite: a.favorite,
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -237,8 +318,23 @@ pub struct BoardmarkApp {
     pub contact_query: String,
     pub contact_inputs: ContactInputs,
 
+    // Accounts
+    pub account_query: String,
+    pub account_inputs: AccountInputs,
+    pub account_type_inputs: AccountTypeInputs,
+    pub revealed_account: Option<String>,
+    /// Password đã giải mã của account đang reveal — giữ trong state để view
+    /// borrow được (không leak plaintext vào element cục bộ).
+    pub revealed_password: Option<String>,
+
     // Full-text search index (rebuilt on every data change)
     pub search_engine: SearchEngine,
+}
+
+fn copy_to_clipboard(text: &str) {
+    if let Ok(mut cb) = arboard::Clipboard::new() {
+        let _ = cb.set_text(text.to_string());
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -398,6 +494,23 @@ pub enum Message {
     DeleteContact(String),
     ToggleContactFavorite(String),
     ContactFavoriteToggled,
+
+    // Accounts
+    AccountQueryChanged(String),
+    AccountFieldChanged(AccountField, String),
+    AccountFavoriteToggled,
+    SaveAccount,
+    DeleteAccount(String),
+    ToggleAccountFavorite(String),
+    ToggleAccountReveal(String),
+    CopyAccountUsername(String),
+    CopyAccountPassword(String),
+    CopyAccountBackupCodes(String),
+    CopyAccountLoginCode(String),
+    AccountTypeNameChanged(String),
+    AccountTypeColorChanged(String),
+    SaveAccountType,
+    DeleteAccountType(String),
     OpenExternalUrl(String),
 }
 
@@ -496,8 +609,18 @@ impl BoardmarkApp {
                 ..Default::default()
             },
 
+            account_query: String::new(),
+            account_inputs: AccountInputs::default(),
+            account_type_inputs: AccountTypeInputs {
+                color: ACCOUNT_TYPE_COLORS[0].to_string(),
+                ..Default::default()
+            },
+            revealed_account: None,
+            revealed_password: None,
+
             search_engine: SearchEngine::new(),
         };
+        storage::ensure_account_types(&mut app.data);
         app.search_engine.reindex(&app.data);
 
         (app, Task::perform(storage::load_from_turso(), Message::TursoLoaded))
@@ -546,6 +669,13 @@ impl BoardmarkApp {
             self.search_engine.reindex(&self.data);
         }
         self.pending_save = true;
+    }
+
+    fn flash_copied(&mut self) {
+        self.sync_status = Some(SyncStatus {
+            kind: SyncKind::Info,
+            text: i18n::tr(self.lang(), "Copied to clipboard"),
+        });
     }
 
     fn current_uid(&self) -> String {
@@ -924,6 +1054,38 @@ impl BoardmarkApp {
                         self.contact_inputs = ContactInputs {
                             color: CONTACT_COLORS[0].to_string(),
                             group: "other".to_string(),
+                            ..Default::default()
+                        };
+                    }
+                    ActiveModal::AccountForm(Some(id)) => {
+                        if let Some(a) = self.data.accounts.iter().find(|a| &a.id == id) {
+                            self.account_inputs = account_inputs_from(a);
+                        }
+                    }
+                    ActiveModal::AccountForm(None) => {
+                        self.account_inputs = AccountInputs {
+                            type_id: self
+                                .data
+                                .account_types
+                                .first()
+                                .map(|t| t.id.clone())
+                                .unwrap_or_default(),
+                            ..Default::default()
+                        };
+                    }
+                    ActiveModal::AccountTypeForm(Some(id)) => {
+                        if let Some(t) = self.data.account_types.iter().find(|t| &t.id == id) {
+                            self.account_type_inputs = AccountTypeInputs {
+                                name: t.name.clone(),
+                                color: t.color.clone(),
+                            };
+                        }
+                    }
+                    ActiveModal::AccountTypeForm(None) => {
+                        self.account_type_inputs = AccountTypeInputs {
+                            color: ACCOUNT_TYPE_COLORS
+                                [self.data.account_types.len() % ACCOUNT_TYPE_COLORS.len()]
+                                .to_string(),
                             ..Default::default()
                         };
                     }
@@ -1706,6 +1868,8 @@ impl BoardmarkApp {
                             ActiveModal::CollectionForm(_) => Some(Message::SaveCollection),
                             ActiveModal::ListForm(_) => Some(Message::SaveList),
                             ActiveModal::ContactForm(_) => Some(Message::SaveContact),
+                            ActiveModal::AccountForm(_) => Some(Message::SaveAccount),
+                            ActiveModal::AccountTypeForm(_) => Some(Message::SaveAccountType),
                             _ => None,
                         };
                         if let Some(m) = submit {
@@ -1727,6 +1891,7 @@ impl BoardmarkApp {
                         "3" => self.active_section = WorkspaceSection::Notes,
                         "4" => self.active_section = WorkspaceSection::Projects,
                         "5" => self.active_section = WorkspaceSection::Contacts,
+                        "6" => self.active_section = WorkspaceSection::Accounts,
                         _ => {}
                     },
                     _ => {}
@@ -1737,6 +1902,7 @@ impl BoardmarkApp {
             Message::TursoLoaded(Ok(mut remote_data)) => {
                 self.sync_busy = false;
                 normalize_single_board(&mut remote_data);
+                storage::ensure_account_types(&mut remote_data);
                 // dark_mode/language are device-local prefs, not sync items.
                 remote_data.dark_mode = self.data.dark_mode;
                 remote_data.language = self.data.language.clone();
@@ -2075,6 +2241,228 @@ impl BoardmarkApp {
                 }
                 self.save();
             }
+            // Accounts
+            Message::AccountQueryChanged(q) => self.account_query = q,
+            Message::AccountFieldChanged(field, v) => {
+                let i = &mut self.account_inputs;
+                match field {
+                    AccountField::Name => i.name = v,
+                    AccountField::Username => i.username = v,
+                    AccountField::Password => i.password = v,
+                    AccountField::Url => i.url = v,
+                    AccountField::App => i.app = v,
+                    AccountField::PasswordHint => i.password_hint = v,
+                    AccountField::SecQ1 => i.sec_q1 = v,
+                    AccountField::SecA1 => i.sec_a1 = v,
+                    AccountField::SecQ2 => i.sec_q2 = v,
+                    AccountField::SecA2 => i.sec_a2 = v,
+                    AccountField::SecQ3 => i.sec_q3 = v,
+                    AccountField::SecA3 => i.sec_a3 = v,
+                    AccountField::BackupCodes => i.backup_codes = v,
+                    AccountField::LoginCode => i.login_code = v,
+                    AccountField::Notes => i.notes = v,
+                    AccountField::TypeId => i.type_id = v,
+                }
+            }
+            Message::AccountFavoriteToggled => {
+                self.account_inputs.favorite = !self.account_inputs.favorite;
+            }
+            Message::ToggleAccountFavorite(id) => {
+                if let Some(a) = self.data.accounts.iter_mut().find(|a| a.id == id) {
+                    a.favorite = !a.favorite;
+                    a.updated_at = Utc::now().timestamp();
+                    self.save();
+                }
+            }
+            Message::ToggleAccountReveal(id) => {
+                if self.revealed_account.as_deref() == Some(id.as_str()) {
+                    self.revealed_account = None;
+                    self.revealed_password = None;
+                } else {
+                    self.revealed_password = self
+                        .data
+                        .accounts
+                        .iter()
+                        .find(|a| a.id == id)
+                        .and_then(|a| crate::crypto::decrypt(&a.password));
+                    self.revealed_account = Some(id);
+                }
+            }
+            Message::SaveAccount => {
+                let i = &self.account_inputs;
+                let name = i.name.trim().to_string();
+                if !name.is_empty() {
+                    let now = Utc::now().timestamp();
+                    let trimmed = |s: &String| s.trim().to_string();
+                    // Backup codes: input phân cách bằng dấu phẩy/khoảng trắng,
+                    // lưu mỗi code một dòng trong blob đã mã hoá.
+                    let backup_blob = crate::crypto::encrypt(
+                        &i.backup_codes
+                            .split([',', ';', '\n'])
+                            .map(|c| c.trim())
+                            .filter(|c| !c.is_empty())
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    );
+                    let fields = (
+                        crate::crypto::encrypt(i.password.trim()),
+                        crate::crypto::encrypt(i.sec_a1.trim()),
+                        crate::crypto::encrypt(i.sec_a2.trim()),
+                        crate::crypto::encrypt(i.sec_a3.trim()),
+                        crate::crypto::encrypt(i.login_code.trim()),
+                    );
+                    match &self.active_modal {
+                        ActiveModal::AccountForm(Some(id)) => {
+                            if let Some(a) = self.data.accounts.iter_mut().find(|a| &a.id == id)
+                            {
+                                a.name = name;
+                                a.username = trimmed(&i.username);
+                                a.password = fields.0.clone();
+                                a.url = trimmed(&i.url);
+                                a.app = trimmed(&i.app);
+                                a.password_hint = trimmed(&i.password_hint);
+                                a.sec_q1 = trimmed(&i.sec_q1);
+                                a.sec_a1 = fields.1.clone();
+                                a.sec_q2 = trimmed(&i.sec_q2);
+                                a.sec_a2 = fields.2.clone();
+                                a.sec_q3 = trimmed(&i.sec_q3);
+                                a.sec_a3 = fields.3.clone();
+                                a.backup_codes = backup_blob.clone();
+                                a.login_code = fields.4.clone();
+                                a.notes = trimmed(&i.notes);
+                                a.type_id = trimmed(&i.type_id);
+                                a.favorite = i.favorite;
+                                a.updated_at = now;
+                            }
+                        }
+                        ActiveModal::AccountForm(None) => {
+                            self.data.accounts.push(Account {
+                                id: Uuid::new_v4().to_string(),
+                                owner_id: self.current_uid(),
+                                name,
+                                username: trimmed(&i.username),
+                                password: fields.0,
+                                url: trimmed(&i.url),
+                                app: trimmed(&i.app),
+                                password_hint: trimmed(&i.password_hint),
+                                sec_q1: trimmed(&i.sec_q1),
+                                sec_a1: fields.1,
+                                sec_q2: trimmed(&i.sec_q2),
+                                sec_a2: fields.2,
+                                sec_q3: trimmed(&i.sec_q3),
+                                sec_a3: fields.3,
+                                backup_codes: backup_blob,
+                                login_code: fields.4,
+                                notes: trimmed(&i.notes),
+                                type_id: trimmed(&i.type_id),
+                                favorite: i.favorite,
+                                archived: false,
+                                created_at: now,
+                                updated_at: now,
+                            });
+                        }
+                        _ => {}
+                    }
+                    self.active_modal = ActiveModal::None;
+                    self.save();
+                }
+            }
+            Message::DeleteAccount(id) => {
+                self.data.accounts.retain(|a| a.id != id);
+                if self.revealed_account.as_deref() == Some(id.as_str()) {
+                    self.revealed_account = None;
+                    self.revealed_password = None;
+                }
+                if matches!(self.active_modal, ActiveModal::AccountForm(Some(ref aid)) if *aid == id) {
+                    self.active_modal = ActiveModal::None;
+                }
+                self.save();
+            }
+            Message::CopyAccountUsername(id) => {
+                if let Some(a) = self.data.accounts.iter().find(|a| a.id == id) {
+                    copy_to_clipboard(&a.username);
+                    self.flash_copied();
+                }
+            }
+            Message::CopyAccountPassword(id) => {
+                if let Some(a) = self.data.accounts.iter().find(|a| a.id == id) {
+                    if let Some(p) = crate::crypto::decrypt(&a.password) {
+                        copy_to_clipboard(&p);
+                        self.flash_copied();
+                    }
+                }
+            }
+            Message::CopyAccountBackupCodes(id) => {
+                if let Some(a) = self.data.accounts.iter().find(|a| a.id == id) {
+                    if let Some(codes) = crate::crypto::decrypt(&a.backup_codes) {
+                        copy_to_clipboard(&codes);
+                        self.flash_copied();
+                    }
+                }
+            }
+            Message::CopyAccountLoginCode(id) => {
+                if let Some(a) = self.data.accounts.iter().find(|a| a.id == id) {
+                    if let Some(code) = crate::crypto::decrypt(&a.login_code) {
+                        copy_to_clipboard(&code);
+                        self.flash_copied();
+                    }
+                }
+            }
+            Message::AccountTypeNameChanged(v) => self.account_type_inputs.name = v,
+            Message::AccountTypeColorChanged(v) => self.account_type_inputs.color = v,
+            Message::SaveAccountType => {
+                let name = self.account_type_inputs.name.trim().to_string();
+                if !name.is_empty() {
+                    let now = Utc::now().timestamp();
+                    let color = self.account_type_inputs.color.clone();
+                    match &self.active_modal {
+                        ActiveModal::AccountTypeForm(Some(id)) => {
+                            if let Some(t) =
+                                self.data.account_types.iter_mut().find(|t| &t.id == id)
+                            {
+                                t.name = name;
+                                t.color = color;
+                                t.updated_at = now;
+                            }
+                        }
+                        ActiveModal::AccountTypeForm(None) => {
+                            let max_pos = self
+                                .data
+                                .account_types
+                                .iter()
+                                .map(|t| t.position)
+                                .max()
+                                .unwrap_or(0);
+                            self.data.account_types.push(AccountType {
+                                id: Uuid::new_v4().to_string(),
+                                owner_id: self.current_uid(),
+                                name,
+                                color,
+                                position: max_pos + 1000,
+                                created_at: now,
+                                updated_at: now,
+                            });
+                        }
+                        _ => {}
+                    }
+                    self.active_modal = ActiveModal::AccountTypes;
+                    self.save();
+                }
+            }
+            Message::DeleteAccountType(id) => {
+                self.data.account_types.retain(|t| t.id != id);
+                for a in self.data.accounts.iter_mut() {
+                    if a.type_id == id {
+                        a.type_id = String::new();
+                        a.updated_at = Utc::now().timestamp();
+                    }
+                }
+                if matches!(self.active_modal, ActiveModal::AccountTypeForm(Some(ref tid)) if *tid == id)
+                {
+                    self.active_modal = ActiveModal::AccountTypes;
+                }
+                self.save();
+            }
             Message::OpenExternalUrl(url) => {
                 let _ = open::that(url);
             }
@@ -2175,6 +2563,7 @@ impl BoardmarkApp {
                 WorkspaceSection::Notes => views::notes_view::view(self),
                 WorkspaceSection::Projects => views::projects_view::view(self),
                 WorkspaceSection::Contacts => views::contacts_view::view(self),
+                WorkspaceSection::Accounts => views::accounts_view::view(self),
             };
 
             let status_bar = self.view_status_bar();
@@ -2367,6 +2756,20 @@ impl BoardmarkApp {
             Message::SwitchSection(WorkspaceSection::Contacts),
         );
 
+        let nav_accounts = self.nav_pill(
+            crate::icons::key(
+                15.0,
+                if self.active_section == WorkspaceSection::Accounts {
+                    theme::accent_text()
+                } else {
+                    theme::text_secondary()
+                },
+            ),
+            i18n::tr(lang, "Accounts"),
+            self.active_section == WorkspaceSection::Accounts,
+            Message::SwitchSection(WorkspaceSection::Accounts),
+        );
+
         let cmd_btn = button(
             row![
                 crate::icons::command(14.0, theme::text_secondary()),
@@ -2442,6 +2845,7 @@ impl BoardmarkApp {
             nav_notes,
             nav_projects,
             nav_contacts,
+            nav_accounts,
             drag_space,
             cmd_btn,
             user_chip,

@@ -1,3 +1,4 @@
+pub mod accounts_view;
 pub mod auth_gate;
 pub mod bookmark_manager;
 pub mod calendar_view;

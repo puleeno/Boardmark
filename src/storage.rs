@@ -7,6 +7,7 @@ use libsql::Builder;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::models::account::{default_account_type_seeds, Account, AccountType};
 use crate::models::bookmark::{Bookmark, BookmarkCollection, BookmarkContentType};
 use crate::models::contact::Contact;
 use crate::models::kanban::{
@@ -37,6 +38,10 @@ pub struct WorkspaceData {
     pub notes: Vec<Note>,
     #[serde(default)]
     pub contacts: Vec<Contact>,
+    #[serde(default)]
+    pub accounts: Vec<Account>,
+    #[serde(default)]
+    pub account_types: Vec<AccountType>,
     #[serde(default = "default_dark_mode")]
     pub dark_mode: bool,
     #[serde(default = "default_language")]
@@ -415,9 +420,24 @@ impl WorkspaceData {
             bookmarks,
             notes,
             contacts,
+            accounts: Vec::new(),
+            account_types: default_account_type_seeds(uid, now),
             dark_mode: true,
             language: "en".to_string(),
         }
+    }
+}
+
+/// Data cũ (trước khi có quản lý tài khoản) chưa có loại tài khoản nào —
+/// seed bộ loại mặc định để form account luôn có gì đó để chọn.
+pub fn ensure_account_types(data: &mut WorkspaceData) {
+    if data.account_types.is_empty() {
+        let uid = data
+            .user
+            .as_ref()
+            .map(|u| u.uid.clone())
+            .unwrap_or_else(|| "local_user".to_string());
+        data.account_types = default_account_type_seeds(&uid, Utc::now().timestamp());
     }
 }
 
@@ -590,6 +610,8 @@ fn empty_workspace() -> WorkspaceData {
         bookmarks: Vec::new(),
         notes: Vec::new(),
         contacts: Vec::new(),
+        accounts: Vec::new(),
+        account_types: Vec::new(),
         dark_mode: true,
         language: "en".to_string(),
     }
@@ -655,6 +677,12 @@ fn local_items(data: &WorkspaceData) -> Result<Vec<SyncItem>, String> {
     for contact in &data.contacts {
         items.push(entity_item("contact", contact)?);
     }
+    for account in &data.accounts {
+        items.push(entity_item("account", account)?);
+    }
+    for account_type in &data.account_types {
+        items.push(entity_item("account_type", account_type)?);
+    }
 
     let max_ts = data
         .projects
@@ -669,6 +697,8 @@ fn local_items(data: &WorkspaceData) -> Result<Vec<SyncItem>, String> {
         .chain(data.bookmarks.iter().map(|b| b.updated_at))
         .chain(data.notes.iter().map(|n| n.updated_at))
         .chain(data.contacts.iter().map(|c| c.updated_at))
+        .chain(data.accounts.iter().map(|a| a.updated_at))
+        .chain(data.account_types.iter().map(|t| t.updated_at))
         .max()
         .unwrap_or(0);
 
@@ -715,6 +745,12 @@ fn items_to_workspace(items: &[SyncItem]) -> Result<WorkspaceData, String> {
                 serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
             ),
             "contact" => data.contacts.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "account" => data.accounts.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "account_type" => data.account_types.push(
                 serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
             ),
             "user" => {

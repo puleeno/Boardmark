@@ -16,7 +16,10 @@ fn main() {
             if let Some((key, val)) = trimmed.split_once('=') {
                 let k = key.trim();
                 let v = val.trim().trim_matches('"').trim_matches('\'');
-                if k == "TURSO_DATABASE_URL" || k == "TURSO_AUTH_TOKEN" {
+                if k == "TURSO_DATABASE_URL"
+                    || k == "TURSO_AUTH_TOKEN"
+                    || k == "BOARDMARK_SECRET_SALT"
+                {
                     println!("cargo:rustc-env={}={}", k, v);
                 }
             }

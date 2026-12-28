@@ -19,6 +19,7 @@ pub struct SearchResults {
     pub notes: HashSet<String>,
     pub projects: HashSet<String>,
     pub contacts: HashSet<String>,
+    pub accounts: HashSet<String>,
 }
 
 pub struct SearchEngine {
@@ -183,6 +184,34 @@ impl SearchEngine {
             ));
         }
 
+        for account in &data.accounts {
+            // Không index các trường bí mật (password, answers, codes).
+            let type_name = data
+                .account_types
+                .iter()
+                .find(|t| t.id == account.type_id)
+                .map(|t| t.name.as_str())
+                .unwrap_or("");
+            let body = format!(
+                "{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                account.username,
+                account.url,
+                account.app,
+                account.password_hint,
+                account.notes,
+                account.sec_q1,
+                type_name,
+            );
+            let title = normalize_text(&account.name);
+            let body = normalize_text(&body);
+            let _ = writer.add_document(doc!(
+                self.kind_field => "account",
+                self.id_field => account.id.as_str(),
+                self.title_field => title.as_str(),
+                self.body_field => body.as_str(),
+            ));
+        }
+
         if writer.commit().is_err() {
             return;
         }
@@ -257,6 +286,7 @@ impl SearchEngine {
                 "note" => &mut out.notes,
                 "project" => &mut out.projects,
                 "contact" => &mut out.contacts,
+                "account" => &mut out.accounts,
                 _ => continue,
             };
             set.insert(id.to_string());

@@ -1,7 +1,9 @@
 use iced::widget::{button, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Color, Element, Length};
 
-use crate::app::{ActiveModal, BoardmarkApp, ContactField, Message};
+use crate::app::{
+    AccountField, ActiveModal, BoardmarkApp, ContactField, Message,
+};
 use crate::i18n::{self, Lang};
 use crate::models::bookmark::{BookmarkContentType, COLLECTION_COLORS};
 use crate::models::contact::{CONTACT_COLORS, CONTACT_GROUPS};
@@ -50,6 +52,11 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         ActiveModal::ArchivedCards => view_archived_modal(app),
         ActiveModal::ListForm(list_id) => view_list_form(app, list_id),
         ActiveModal::ContactForm(contact_id) => view_contact_form(app, contact_id.as_deref()),
+        ActiveModal::AccountForm(account_id) => view_account_form(app, account_id.as_deref()),
+        ActiveModal::AccountTypes => view_account_types(app),
+        ActiveModal::AccountTypeForm(type_id) => {
+            view_account_type_form(app, type_id.as_deref())
+        }
         ActiveModal::CardMenu(card_id) => view_card_menu(app, card_id),
         ActiveModal::BookmarkMenu(bm_id) => view_bookmark_menu(app, bm_id),
         ActiveModal::NoteMenu(note_id) => view_note_menu(app, note_id),
@@ -59,6 +66,10 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
 
     let width = match &app.active_modal {
         ActiveModal::CardDetail(_) => Length::Fixed(960.0),
+        ActiveModal::AccountForm(_) => Length::Fixed(720.0),
+        ActiveModal::AccountTypes | ActiveModal::AccountTypeForm(_) => {
+            Length::Fixed(520.0)
+        }
         ActiveModal::CardMenu(_)
         | ActiveModal::BookmarkMenu(_)
         | ActiveModal::NoteMenu(_) => Length::Fixed(360.0),
@@ -453,6 +464,349 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         .padding(24);
 
     body.into()
+}
+
+fn account_field<'a>(
+    label: String,
+    placeholder: String,
+    value: &'a str,
+    field: AccountField,
+) -> Element<'a, Message> {
+    column![
+        field_label(label),
+        styled_input(placeholder, value, move |v| {
+            Message::AccountFieldChanged(field, v)
+        }),
+    ]
+    .spacing(6)
+    .width(Length::Fill)
+    .into()
+}
+
+fn view_account_form<'a>(
+    app: &'a BoardmarkApp,
+    account_id: Option<&'a str>,
+) -> Element<'a, Message> {
+    let lang = app.lang();
+    let title_str = if account_id.is_some() {
+        i18n::tr(lang, "Edit account")
+    } else {
+        i18n::tr(lang, "New account")
+    };
+    let i = &app.account_inputs;
+
+    let af = |label: &str, placeholder: &str, value: &'a str, field: AccountField| {
+        account_field(
+            i18n::tr(lang, label),
+            i18n::tr(lang, placeholder),
+            value,
+            field,
+        )
+    };
+
+    // Loại tài khoản — chips chọn từ danh sách user tự quản lý.
+    let mut type_row = row![].spacing(6);
+    for t in &app.data.account_types {
+        let active = i.type_id == t.id;
+        let col = theme::hex_to_color(&t.color);
+        type_row = type_row.push(
+            button(
+                row![
+                    container(text(" ").size(4))
+                        .width(Length::Fixed(7.0))
+                        .height(Length::Fixed(7.0))
+                        .style(theme::pill_badge(col, col)),
+                    text(&t.name).size(11),
+                ]
+                .spacing(5)
+                .align_y(Alignment::Center),
+            )
+            .style(theme::chip(active))
+            .padding([5, 10])
+            .on_press(Message::AccountFieldChanged(
+                AccountField::TypeId,
+                t.id.clone(),
+            )),
+        );
+    }
+
+    let favorite_btn = button(
+        row![
+            crate::icons::pin(
+                13.0,
+                if i.favorite {
+                    Color::WHITE
+                } else {
+                    theme::text_secondary()
+                },
+            ),
+            text(i18n::tr(
+                lang,
+                if i.favorite { "Unfavorite" } else { "Favorite" },
+            ))
+            .size(12)
+            .color(if i.favorite {
+                Color::WHITE
+            } else {
+                theme::text_secondary()
+            }),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    )
+    .style(theme::chip(i.favorite))
+    .padding([6, 11])
+    .on_press(Message::AccountFavoriteToggled);
+
+    let fields = column![
+        column![
+            field_label(i18n::tr(lang, "Basic")),
+            row![
+                af("Account name", "e.g. Gmail, Facebook...", &i.name, AccountField::Name),
+                af("Username / email", "user@example.com", &i.username, AccountField::Username),
+            ]
+            .spacing(12),
+            row![
+                af("Login URL", "https://...", &i.url, AccountField::Url),
+                af("App login", "App / extension / device...", &i.app, AccountField::App),
+            ]
+            .spacing(12),
+            row![
+                af("Password", "••••••••", &i.password, AccountField::Password),
+                af("Password hint", "Hint to remember...", &i.password_hint, AccountField::PasswordHint),
+            ]
+            .spacing(12),
+        ]
+        .spacing(10),
+        column![
+            field_label(i18n::tr(lang, "Security questions")),
+            row![
+                af("Question 1", "e.g. First pet's name", &i.sec_q1, AccountField::SecQ1),
+                af("Answer 1", "Answer...", &i.sec_a1, AccountField::SecA1),
+            ]
+            .spacing(12),
+            row![
+                af("Question 2", "e.g. City of birth", &i.sec_q2, AccountField::SecQ2),
+                af("Answer 2", "Answer...", &i.sec_a2, AccountField::SecA2),
+            ]
+            .spacing(12),
+            row![
+                af("Question 3", "e.g. Mother's maiden name", &i.sec_q3, AccountField::SecQ3),
+                af("Answer 3", "Answer...", &i.sec_a3, AccountField::SecA3),
+            ]
+            .spacing(12),
+        ]
+        .spacing(10),
+        column![
+            field_label(i18n::tr(lang, "Codes")),
+            row![
+                af("Backup codes", "code1, code2, ...", &i.backup_codes, AccountField::BackupCodes),
+                af("Login code (2FA)", "TOTP secret or current code", &i.login_code, AccountField::LoginCode),
+            ]
+            .spacing(12),
+        ]
+        .spacing(10),
+        af("Notes", "Extra notes...", &i.notes, AccountField::Notes),
+        column![field_label(i18n::tr(lang, "Type")), type_row.wrap()].spacing(8),
+        favorite_btn,
+    ]
+    .spacing(18);
+
+    let footer = if let Some(id) = account_id {
+        row![
+            button(
+                row![
+                    crate::icons::trash(13.0, Color::WHITE),
+                    text(i18n::tr(lang, "Delete")).size(12).color(Color::WHITE),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .style(theme::danger_button)
+            .padding([10, 14])
+            .on_press(Message::DeleteAccount(id.to_string())),
+            iced::widget::horizontal_space(),
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
+                .style(theme::ghost_button)
+                .padding([10, 15])
+                .on_press(Message::CloseModal),
+            button(text(i18n::tr(lang, "Save changes")).size(13).color(Color::WHITE))
+                .style(theme::primary_button)
+                .padding([10, 18])
+                .on_press(Message::SaveAccount),
+        ]
+        .spacing(10)
+    } else {
+        row![
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
+                .style(theme::ghost_button)
+                .padding([10, 15])
+                .on_press(Message::CloseModal),
+            iced::widget::horizontal_space(),
+            button(text(i18n::tr(lang, "Save account")).size(13).color(Color::WHITE))
+                .style(theme::primary_button)
+                .padding([10, 18])
+                .on_press(Message::SaveAccount),
+        ]
+        .spacing(10)
+    };
+
+    column![
+        modal_header(lang, title_str),
+        scrollable(fields)
+            .style(theme::scrollable)
+            .height(Length::Fixed(460.0)),
+        footer,
+    ]
+    .spacing(14)
+    .padding(24)
+    .into()
+}
+
+fn view_account_types<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
+    let lang = app.lang();
+
+    let mut types: Vec<&crate::models::account::AccountType> =
+        app.data.account_types.iter().collect();
+    types.sort_by_key(|t| t.position);
+
+    let mut list = column![].spacing(8);
+    for t in types {
+        let count = app
+            .data
+            .accounts
+            .iter()
+            .filter(|a| a.type_id == t.id && !a.archived)
+            .count();
+        let col = theme::hex_to_color(&t.color);
+        let tid = t.id.clone();
+        list = list.push(
+            container(
+                row![
+                container(text(" ").size(4))
+                    .width(Length::Fixed(10.0))
+                    .height(Length::Fixed(10.0))
+                    .style(theme::pill_badge(col, col)),
+                text(&t.name).size(13).color(theme::text_primary()).width(Length::Fill),
+                text(i18n::trf(lang, "{0} accounts", &[&count.to_string()]))
+                    .size(11)
+                    .color(theme::text_muted()),
+                button(crate::icons::pencil(13.0, theme::text_muted()))
+                    .style(theme::ghost_button)
+                    .padding(6)
+                    .on_press(Message::OpenModal(ActiveModal::AccountTypeForm(Some(
+                        tid.clone(),
+                    )))),
+                button(crate::icons::trash(13.0, theme::danger()))
+                    .style(theme::ghost_button)
+                    .padding(6)
+                    .on_press(Message::DeleteAccountType(tid.clone())),
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center)
+                .padding([8, 12]),
+            )
+            .style(theme::glass_card),
+        );
+    }
+
+    column![
+        modal_header(lang, i18n::tr(lang, "Account types")),
+        scrollable(list)
+            .style(theme::scrollable)
+            .height(Length::Fixed(320.0)),
+        row![
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
+                .style(theme::ghost_button)
+                .padding([10, 15])
+                .on_press(Message::CloseModal),
+            iced::widget::horizontal_space(),
+            button(
+                row![
+                    crate::icons::plus(13.0, Color::WHITE),
+                    text(i18n::tr(lang, "New type")).size(13).color(Color::WHITE),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .style(theme::primary_button)
+            .padding([10, 16])
+            .on_press(Message::OpenModal(ActiveModal::AccountTypeForm(None))),
+        ]
+        .spacing(10),
+    ]
+    .spacing(14)
+    .padding(24)
+    .into()
+}
+
+fn view_account_type_form<'a>(
+    app: &'a BoardmarkApp,
+    type_id: Option<&'a str>,
+) -> Element<'a, Message> {
+    let lang = app.lang();
+    let title_str = if type_id.is_some() {
+        i18n::tr(lang, "Edit account type")
+    } else {
+        i18n::tr(lang, "New account type")
+    };
+    let i = &app.account_type_inputs;
+
+    let name_field = column![
+        field_label(i18n::tr(lang, "Type name")),
+        styled_input(
+            i18n::tr(lang, "e.g. Bank, Work, Personal..."),
+            &i.name,
+            Message::AccountTypeNameChanged,
+        ),
+    ]
+    .spacing(6)
+    .width(Length::Fill);
+
+    let mut color_row = row![].spacing(9);
+    for &c in crate::models::account::ACCOUNT_TYPE_COLORS {
+        let active = i.color == c;
+        let col = theme::hex_to_color(c);
+        color_row = color_row.push(
+            button(text(if active { "✓" } else { " " }).size(12).color(Color::WHITE))
+                .style(move |_t, _s| button::Style {
+                    background: Some(iced::Background::Color(col)),
+                    text_color: Color::WHITE,
+                    border: iced::Border {
+                        radius: 999.0.into(),
+                        width: if active { 2.0 } else { 0.0 },
+                        color: theme::accent(),
+                    },
+                    shadow: iced::Shadow::default(),
+                })
+                .width(Length::Fixed(30.0))
+                .height(Length::Fixed(30.0))
+                .on_press(Message::AccountTypeColorChanged(c.to_string())),
+        );
+    }
+
+    let footer = row![
+        button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
+            .style(theme::ghost_button)
+            .padding([10, 15])
+            .on_press(Message::CloseModal),
+        iced::widget::horizontal_space(),
+        button(text(i18n::tr(lang, "Save")).size(13).color(Color::WHITE))
+            .style(theme::primary_button)
+            .padding([10, 18])
+            .on_press(Message::SaveAccountType),
+    ]
+    .spacing(10);
+
+    column![
+        modal_header(lang, title_str),
+        name_field,
+        column![field_label(i18n::tr(lang, "Color")), color_row.wrap()].spacing(8),
+        footer,
+    ]
+    .spacing(14)
+    .padding(24)
+    .into()
 }
 
 fn view_board_modal(app: &BoardmarkApp) -> Element<'_, Message> {
@@ -1623,10 +1977,37 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
         }
     }
 
+    for account in app.data.accounts.iter().filter(|a| !a.archived) {
+        if search_hits
+            .as_ref()
+            .map(|r| r.accounts.contains(&account.id))
+            .unwrap_or(true)
+        {
+            results = results.push(
+                button(
+                    row![
+                        crate::icons::key(14.0, theme::accent_text()),
+                        text(i18n::trf(lang, "Account: {0}", &[&account.name]))
+                            .size(13)
+                            .color(theme::text_primary()),
+                    ]
+                    .spacing(9)
+                    .align_y(Alignment::Center),
+                )
+                .style(theme::ghost_button)
+                .width(Length::Fill)
+                .padding([9, 12])
+                .on_press(Message::OpenModal(ActiveModal::AccountForm(Some(
+                    account.id.clone(),
+                )))),
+            );
+        }
+    }
+
     column![
         modal_header(lang, i18n::tr(lang, "Quick search")),
         styled_input(
-            i18n::tr(lang, "Type to search cards, bookmarks, notes, projects, contacts..."),
+            i18n::tr(lang, "Type to search cards, bookmarks, notes, projects, contacts, accounts..."),
             &app.command_query,
             Message::CommandQueryChanged,
         ),

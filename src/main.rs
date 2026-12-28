@@ -2,6 +2,7 @@ mod app;
 mod avatar;
 mod icons;
 mod models;
+mod search;
 mod storage;
 mod theme;
 mod trello_import;

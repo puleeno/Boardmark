@@ -52,7 +52,12 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     .spacing(10)
     .align_y(Alignment::Center);
 
-    let q = app.bm_search.trim().to_lowercase();
+    let q = app.bm_search.trim();
+    let results = if q.is_empty() {
+        None
+    } else {
+        Some(app.search_engine.search(q))
+    };
     let mut items: Vec<_> = app
         .data
         .bookmarks
@@ -68,12 +73,8 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             if !scope_ok {
                 return false;
             }
-            if !q.is_empty() {
-                let in_title = bm.title.to_lowercase().contains(&q);
-                let in_url = bm.url.to_lowercase().contains(&q);
-                let in_desc = bm.excerpt.to_lowercase().contains(&q);
-                let in_tags = bm.tags.iter().any(|t| t.to_lowercase().contains(&q));
-                if !in_title && !in_url && !in_desc && !in_tags {
+            if let Some(r) = &results {
+                if !r.bookmarks.contains(&bm.id) {
                     return false;
                 }
             }

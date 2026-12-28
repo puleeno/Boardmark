@@ -125,7 +125,6 @@ pub struct BoardCard {
     pub description: String,
     pub position: i64,
     pub priority: CardPriority,
-    pub cover_color: String,
     pub label_ids: Vec<String>,
     pub attached_bookmark_ids: Vec<String>,
     pub due_date: String, // YYYY-MM-DD or empty
@@ -187,16 +186,6 @@ pub const BOARD_LABELS: &[LabelDefinition] = &[
 pub fn find_label(id: &str) -> Option<&'static LabelDefinition> {
     BOARD_LABELS.iter().find(|l| l.id == id)
 }
-
-pub const COVER_COLOR_PRESETS: &[(&str, &str)] = &[
-    ("", "No cover"),
-    ("#1D63D8", "Cobalt blue"),
-    ("#0F766E", "Teal"),
-    ("#15803D", "Forest green"),
-    ("#D97706", "Amber"),
-    ("#BE123C", "Crimson"),
-    ("#334155", "Slate gray"),
-];
 
 pub const BACKGROUND_PRESETS: &[(&str, &str, BackgroundType, &str, bool)] = &[
     ("img-mountain", "Mountain mist", BackgroundType::Image, "assets/images/board_cover_mountain_mist_1798332410293.jpg", true),

@@ -449,7 +449,6 @@ pub enum Message {
     CardAssigneeChanged(String),
     CardPriorityChanged(CardPriority),
     CardProjectChanged(String),
-    CardCoverColorChanged(String),
     ToggleCardLabel(String),
     SaveCardDetails,
     NewChecklistTextChanged(String),
@@ -1429,7 +1428,6 @@ impl BoardmarkApp {
                         description: String::new(),
                         position: max_pos + 1000,
                         priority: CardPriority::Medium,
-                        cover_color: String::new(),
                         label_ids: vec![],
                         attached_bookmark_ids: vec![],
                         due_date: String::new(),
@@ -1526,15 +1524,6 @@ impl BoardmarkApp {
                 if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
                     if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
                         card.project_id = pid;
-                        card.updated_at = Utc::now().timestamp();
-                        self.save();
-                    }
-                }
-            }
-            Message::CardCoverColorChanged(color) => {
-                if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
-                    if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
-                        card.cover_color = color;
                         card.updated_at = Utc::now().timestamp();
                         self.save();
                     }

@@ -420,16 +420,6 @@ fn card_visual<'a>(
     let lang = app.lang();
     let mut inner = column![].spacing(7);
 
-    if !card.cover_color.is_empty() {
-        let c = theme::hex_to_color(&card.cover_color);
-        inner = inner.push(
-            container(text(" ").size(4))
-                .width(Length::Fill)
-                .height(Length::Fixed(5.0))
-                .style(theme::pill_badge(c, Color::WHITE)),
-        );
-    }
-
     if !card.label_ids.is_empty() {
         let mut labels_row = row![].spacing(5);
         for lid in &card.label_ids {
@@ -537,11 +527,47 @@ fn card_visual<'a>(
 
     inner = inner.push(meta_row.wrap());
 
+    // Trello-style cover: ảnh attachment đầu tiên của card làm cover full-width.
+    let cover_el: Option<Element<'_, Message>> = card
+        .attachments
+        .first()
+        .and_then(|a| match app.attachment_images.get(&a.url) {
+            Some(crate::app::AttachmentImageState::Ready(bytes)) => {
+                let handle = iced::widget::image::Handle::from_bytes(bytes.clone());
+                Some(
+                    iced::widget::image::Image::new(handle)
+                        .width(Length::Fill)
+                        .height(Length::Fixed(110.0))
+                        .content_fit(iced::ContentFit::Cover)
+                        .into(),
+                )
+            }
+            _ => None,
+        });
+
     let card_hovered = !ghost && app.hovered_card_id.as_deref() == Some(card.id.as_str());
     let card_dragging = app.drag_card_id.as_deref() == Some(card.id.as_str());
-    container(inner)
+    let body: Element<'_, Message> = match cover_el {
+        Some(cover) => column![
+            cover,
+            container(inner)
+                .width(Length::Fill)
+                .padding(iced::Padding {
+                    top: 4.0,
+                    right: 14.0,
+                    bottom: 14.0,
+                    left: 14.0,
+                }),
+        ]
+        .spacing(0)
+        .into(),
+        None => container(inner)
+            .width(Length::Fill)
+            .padding(14)
+            .into(),
+    };
+    container(body)
         .width(Length::Fill)
-        .padding(14)
         .style(move |_t| {
             let (border_color, bg_alpha) = if ghost && card_dragging {
                 (theme::accent(), 0.92_f32)

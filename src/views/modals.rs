@@ -8,8 +8,7 @@ use crate::i18n::{self, Lang};
 use crate::models::bookmark::{BookmarkContentType, COLLECTION_COLORS};
 use crate::models::contact::{CONTACT_COLORS, CONTACT_GROUPS};
 use crate::models::kanban::{
-    BACKGROUND_PRESETS, BOARD_LABELS, BackgroundType, COVER_COLOR_PRESETS, PROJECT_COLORS,
-    CardPriority,
+    BACKGROUND_PRESETS, BOARD_LABELS, BackgroundType, PROJECT_COLORS, CardPriority,
 };
 use crate::theme;
 
@@ -264,18 +263,6 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         );
     }
 
-    // Cover color
-    let mut cover_row = row![].spacing(6);
-    for &(hex, label) in COVER_COLOR_PRESETS {
-        let active = card.cover_color == hex;
-        cover_row = cover_row.push(
-            button(text(i18n::tr(lang, label)).size(11))
-                .style(theme::chip(active))
-                .padding([5, 9])
-                .on_press(Message::CardCoverColorChanged(hex.to_string())),
-        );
-    }
-
     // Move to list
     let mut move_row = row![].spacing(6);
     for list in app.data.lists.iter().filter(|l| l.board_id == card.board_id && !l.archived) {
@@ -437,7 +424,6 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         column![field_label(i18n::tr(lang, "Project")), project_row.wrap()].spacing(6),
         column![field_label(i18n::tr(lang, "Priority")), priority_row.wrap()].spacing(6),
         column![field_label(i18n::tr(lang, "Labels")), labels_row.wrap()].spacing(6),
-        column![field_label(i18n::tr(lang, "Cover color")), cover_row.wrap()].spacing(6),
         column![
             field_label(i18n::tr(lang, "Move to list")),
             move_row.wrap()
@@ -458,6 +444,24 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     .spacing(10)
     .width(Length::Fixed(300.0));
 
+    // Cover: ảnh attachment đầu tiên hiển thị full-width phía trên modal.
+    let cover_el: Option<Element<'_, Message>> = card
+        .attachments
+        .first()
+        .and_then(|a| match app.attachment_images.get(&a.url) {
+            Some(crate::app::AttachmentImageState::Ready(bytes)) => {
+                let handle = iced::widget::image::Handle::from_bytes(bytes.clone());
+                Some(
+                    iced::widget::image::Image::new(handle)
+                        .width(Length::Fill)
+                        .height(Length::Fixed(180.0))
+                        .content_fit(iced::ContentFit::Cover)
+                        .into(),
+                )
+            }
+            _ => None,
+        });
+
     let panes = row![
         scrollable(left_pane)
             .style(theme::scrollable)
@@ -467,9 +471,11 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     .spacing(24)
     .align_y(Alignment::Start);
 
-    let body = column![header, panes, footer]
-        .spacing(16)
-        .padding(24);
+    let mut body = column![header].spacing(16).padding(24);
+    if let Some(cover) = cover_el {
+        body = body.push(cover);
+    }
+    let body = body.push(panes).push(footer);
 
     body.into()
 }

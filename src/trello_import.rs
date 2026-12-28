@@ -138,7 +138,6 @@ pub fn parse_trello_json(
             description: tc.desc,
             position: (tc.pos * 100.0) as i64,
             priority: CardPriority::Medium,
-            cover_color: String::new(),
             label_ids: vec![],
             attached_bookmark_ids: vec![],
             due_date,

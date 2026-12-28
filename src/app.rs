@@ -17,7 +17,7 @@ use crate::storage::{self, UserProfile, WorkspaceData};
 use crate::theme;
 use crate::views;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ActiveModal {
     None,
     CardDetail(String),
@@ -266,6 +266,7 @@ pub enum Message {
 
     // Command Palette
     CommandQueryChanged(String),
+    KeyPress(iced::keyboard::Key, iced::keyboard::Modifiers),
 
     // Turso Sync
     TursoLoaded(Result<WorkspaceData, String>),
@@ -391,7 +392,11 @@ impl BoardmarkApp {
             }
         });
 
-        Subscription::batch([resize_sub, move_sub])
+        let key_sub = iced::keyboard::on_key_press(|key, modifiers| {
+            Some(Message::KeyPress(key, modifiers))
+        });
+
+        Subscription::batch([resize_sub, move_sub, key_sub])
     }
 
     pub fn title(&self) -> String {
@@ -1145,6 +1150,50 @@ impl BoardmarkApp {
 
             // Command Palette
             Message::CommandQueryChanged(q) => self.command_query = q,
+
+            // Global hotkeys (only fires for Ignored key events, i.e. not
+            // while typing into a text editor).
+            Message::KeyPress(key, modifiers) => {
+                use iced::keyboard::key::Named;
+                use iced::keyboard::Key;
+                match key {
+                    Key::Named(Named::Escape) => {
+                        if self.active_modal != ActiveModal::None {
+                            self.active_modal = ActiveModal::None;
+                        }
+                    }
+                    Key::Named(Named::Enter) => {
+                        let submit = match self.active_modal {
+                            ActiveModal::CardDetail(_) => Some(Message::SaveCardDetails),
+                            ActiveModal::BoardSettings => Some(Message::SaveBoard),
+                            ActiveModal::ProjectForm(_) => Some(Message::SaveProject),
+                            ActiveModal::BookmarkForm(_) => Some(Message::SaveBookmark),
+                            ActiveModal::CollectionForm(_) => Some(Message::SaveCollection),
+                            _ => None,
+                        };
+                        if let Some(m) = submit {
+                            return self.update(m);
+                        }
+                    }
+                    Key::Character(c) if modifiers.command() => match c.as_str() {
+                        "k" | "K" => {
+                            if matches!(self.active_modal, ActiveModal::CommandPalette) {
+                                self.active_modal = ActiveModal::None;
+                            } else {
+                                return self.update(Message::OpenModal(
+                                    ActiveModal::CommandPalette,
+                                ));
+                            }
+                        }
+                        "1" => self.active_section = WorkspaceSection::Kanban,
+                        "2" => self.active_section = WorkspaceSection::Bookmarks,
+                        "3" => self.active_section = WorkspaceSection::Notes,
+                        "4" => self.active_section = WorkspaceSection::Projects,
+                        _ => {}
+                    },
+                    _ => {}
+                }
+            }
 
             // Turso Sync
             Message::TursoLoaded(Ok(mut remote_data)) => {

@@ -66,6 +66,7 @@ fn modal_header<'a>(title: &'a str) -> Element<'a, Message> {
     row![
         text(title).size(18).color(theme::text_primary()),
         iced::widget::horizontal_space(),
+        text("⏎ lưu · esc đóng").size(11).color(theme::text_muted()),
         button(crate::icons::x(14.0, theme::text_secondary()))
             .style(theme::ghost_button)
             .padding(7)

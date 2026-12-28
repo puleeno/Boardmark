@@ -1599,18 +1599,19 @@ impl BoardmarkApp {
             .padding(9)
             .on_press(Message::SignOut);
 
-        // Reserve the left strip for the native macOS traffic-light buttons.
-        let traffic_light_space =
-            container(text("")).width(Length::Fixed(72.0)).height(Length::Fixed(1.0));
-
-        // Drag regions: brand area + flexible middle space. Buttons keep
-        // their own clicks; empty header areas drag the window.
+        // Drag regions: brand area + flexible middle space + the top strip
+        // that sits under the native traffic-light buttons.
         let drag_brand = mouse_area(brand).on_press(Message::TitlebarDrag);
         let drag_space = mouse_area(iced::widget::horizontal_space())
             .on_press(Message::TitlebarDrag);
+        let drag_top = mouse_area(
+            container(text(" "))
+                .width(Length::Fill)
+                .height(Length::Fixed(24.0)),
+        )
+        .on_press(Message::TitlebarDrag);
 
-        let bar = row![
-            traffic_light_space,
+        let controls = row![
             drag_brand,
             nav_kanban,
             nav_bookmarks,
@@ -1624,7 +1625,12 @@ impl BoardmarkApp {
         ]
         .spacing(8)
         .align_y(Alignment::Center)
-        .padding([12, 20]);
+        .padding([8, 20]);
+
+        let bar = column![drag_top, controls]
+            .spacing(0)
+            .align_x(Alignment::Start)
+            .width(Length::Fill);
 
         container(bar)
             .width(Length::Fill)

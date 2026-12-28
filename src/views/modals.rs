@@ -17,6 +17,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         ActiveModal::CollectionForm(col_id) => view_collection_modal(app, col_id.as_deref()),
         ActiveModal::ProjectForm(proj_id) => view_project_modal(app, proj_id.as_deref()),
         ActiveModal::CommandPalette => view_command_palette(app),
+        ActiveModal::TrelloImport => view_trello_import_modal(app),
     };
 
     container(
@@ -603,4 +604,90 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
     .spacing(12)
     .padding(20)
     .into()
+}
+
+fn view_trello_import_modal(app: &BoardmarkApp) -> Element<'_, Message> {
+    let mut content = column![
+        row![
+            text("Import từ Trello.com").size(18).color(Color::from_rgb8(15, 23, 42)),
+            iced::widget::horizontal_space(),
+            button(text("Đóng").size(12))
+                .style(theme::ghost_button)
+                .padding([4, 8])
+                .on_press(Message::CloseModal),
+        ]
+        .align_y(Alignment::Center),
+        text("Nhập Trello API Key, Token và Board URL/ID để đồng bộ trực tiếp qua API:")
+            .size(13)
+            .color(Color::from_rgb8(100, 116, 139)),
+        text_input("Trello API Key...", &app.trello_api_key)
+            .on_input(Message::TrelloApiKeyChanged)
+            .padding(10)
+            .size(13),
+        text_input("Trello Token...", &app.trello_token)
+            .on_input(Message::TrelloTokenChanged)
+            .padding(10)
+            .size(13),
+        row![
+            button(text("Tải danh sách Board").size(13))
+                .style(theme::primary_button)
+                .padding([8, 14])
+                .on_press(Message::FetchTrelloBoards),
+            text_input("Hoặc nhập Board URL / ID...", &app.trello_board_input)
+                .on_input(Message::TrelloBoardInputChanged)
+                .padding(10)
+                .size(13),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center),
+    ]
+    .spacing(12)
+    .padding(24);
+
+    if !app.trello_boards.is_empty() {
+        let mut boards_list = column![].spacing(6);
+        for b in &app.trello_boards {
+            boards_list = boards_list.push(
+                button(text(format!("📋 {}", b.name)).size(13))
+                    .style(theme::ghost_button)
+                    .width(Length::Fill)
+                    .padding([8, 12])
+                    .on_press(Message::ImportTrelloBoardById(b.id.clone())),
+            );
+        }
+        content = content.push(
+            column![
+                text("Chọn Board muốn import:").size(12).color(Color::from_rgb8(100, 116, 139)),
+                scrollable(boards_list).height(Length::Fixed(160.0)),
+            ]
+            .spacing(6),
+        );
+    }
+
+    if let Some(err) = &app.trello_error {
+        content = content.push(text(err).size(13).color(Color::from_rgb8(220, 38, 38)));
+    }
+
+    let api_btn_label = if app.trello_loading {
+        "Đang tải từ Trello API..."
+    } else {
+        "Import qua Trello API"
+    };
+
+    content = content.push(
+        row![
+            button(text("Hoặc chọn file JSON...").size(13))
+                .style(theme::ghost_button)
+                .padding([8, 14])
+                .on_press(Message::ImportTrelloFile),
+            iced::widget::horizontal_space(),
+            button(text(api_btn_label).size(13))
+                .style(theme::primary_button)
+                .padding([8, 16])
+                .on_press(Message::SubmitTrelloApiImport),
+        ]
+        .spacing(10),
+    );
+
+    content.into()
 }

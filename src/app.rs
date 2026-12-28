@@ -25,6 +25,7 @@ pub enum ActiveModal {
     CollectionForm(Option<String>),
     ProjectForm(Option<String>),
     CommandPalette,
+    TrelloImport,
 }
 
 #[derive(Debug, Clone)]
@@ -100,6 +101,14 @@ pub struct BoardmarkApp {
     pub pending_save: bool,
     pub dark_mode: bool,
     pub window_state: storage::WindowState,
+
+    // Trello API Import
+    pub trello_api_key: String,
+    pub trello_token: String,
+    pub trello_board_input: String,
+    pub trello_boards: Vec<crate::trello_import::TrelloBoardSummary>,
+    pub trello_error: Option<String>,
+    pub trello_loading: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -211,6 +220,16 @@ pub enum Message {
     TursoSaved(Result<(), String>),
     ToggleDarkMode,
     WindowEvent(iced::window::Event),
+    ImportTrelloFile,
+    TrelloFilePicked(Option<String>),
+    TrelloApiKeyChanged(String),
+    TrelloTokenChanged(String),
+    TrelloBoardInputChanged(String),
+    FetchTrelloBoards,
+    TrelloBoardsFetched(Result<Vec<crate::trello_import::TrelloBoardSummary>, String>),
+    ImportTrelloBoardById(String),
+    SubmitTrelloApiImport,
+    TrelloApiFetched(Result<String, String>),
 }
 
 impl BoardmarkApp {
@@ -279,6 +298,12 @@ impl BoardmarkApp {
             pending_save: false,
             dark_mode: false,
             window_state: storage::load_window_state(),
+            trello_api_key: String::new(),
+            trello_token: String::new(),
+            trello_board_input: String::new(),
+            trello_boards: Vec::new(),
+            trello_error: None,
+            trello_loading: false,
         };
 
         (app, Task::perform(storage::load_from_turso(), Message::TursoLoaded))
@@ -1077,6 +1102,131 @@ impl BoardmarkApp {
                 }
                 _ => {}
             },
+            Message::ImportTrelloFile => {
+                return Task::perform(
+                    async {
+                        let file = rfd::AsyncFileDialog::new()
+                            .add_filter("Trello JSON", &["json"])
+                            .pick_file()
+                            .await;
+                        if let Some(handle) = file {
+                            let bytes = handle.read().await;
+                            String::from_utf8(bytes).ok()
+                        } else {
+                            None
+                        }
+                    },
+                    Message::TrelloFilePicked,
+                );
+            }
+            Message::TrelloFilePicked(Some(json_str)) => {
+                let uid = self.current_uid();
+                let default_proj = self
+                    .data
+                    .projects
+                    .iter()
+                    .find(|p| p.is_default)
+                    .or_else(|| self.data.projects.first())
+                    .map(|p| p.id.clone())
+                    .unwrap_or_default();
+                if let Ok(imported) =
+                    crate::trello_import::parse_trello_json(&json_str, &uid, &default_proj)
+                {
+                    let new_board_id = imported.board.id.clone();
+                    self.data.boards.push(imported.board);
+                    self.data.lists.extend(imported.lists);
+                    self.data.cards.extend(imported.cards);
+                    self.data.checklists.extend(imported.checklists);
+                    self.active_board_id = new_board_id;
+                    self.active_section = WorkspaceSection::Kanban;
+                    self.save();
+                }
+            }
+            Message::TrelloFilePicked(None) => {}
+            Message::TrelloApiKeyChanged(v) => {
+                self.trello_api_key = v;
+                self.trello_error = None;
+            }
+            Message::TrelloTokenChanged(v) => {
+                self.trello_token = v;
+                self.trello_error = None;
+            }
+            Message::TrelloBoardInputChanged(v) => {
+                self.trello_board_input = v;
+                self.trello_error = None;
+            }
+            Message::FetchTrelloBoards => {
+                self.trello_loading = true;
+                self.trello_error = None;
+                let key = self.trello_api_key.clone();
+                let token = self.trello_token.clone();
+                return Task::perform(
+                    crate::trello_import::fetch_trello_boards(key, token),
+                    Message::TrelloBoardsFetched,
+                );
+            }
+            Message::TrelloBoardsFetched(Ok(boards)) => {
+                self.trello_loading = false;
+                self.trello_boards = boards;
+            }
+            Message::TrelloBoardsFetched(Err(e)) => {
+                self.trello_loading = false;
+                self.trello_error = Some(e);
+            }
+            Message::ImportTrelloBoardById(board_id) => {
+                self.trello_board_input = board_id.clone();
+                self.trello_loading = true;
+                self.trello_error = None;
+                let key = self.trello_api_key.clone();
+                let token = self.trello_token.clone();
+                return Task::perform(
+                    crate::trello_import::fetch_trello_board_from_api(key, token, board_id),
+                    Message::TrelloApiFetched,
+                );
+            }
+            Message::SubmitTrelloApiImport => {
+                self.trello_loading = true;
+                self.trello_error = None;
+                let key = self.trello_api_key.clone();
+                let token = self.trello_token.clone();
+                let board = self.trello_board_input.clone();
+                return Task::perform(
+                    crate::trello_import::fetch_trello_board_from_api(key, token, board),
+                    Message::TrelloApiFetched,
+                );
+            }
+            Message::TrelloApiFetched(Ok(json_str)) => {
+                self.trello_loading = false;
+                let uid = self.current_uid();
+                let default_proj = self
+                    .data
+                    .projects
+                    .iter()
+                    .find(|p| p.is_default)
+                    .or_else(|| self.data.projects.first())
+                    .map(|p| p.id.clone())
+                    .unwrap_or_default();
+                match crate::trello_import::parse_trello_json(&json_str, &uid, &default_proj) {
+                    Ok(imported) => {
+                        let new_board_id = imported.board.id.clone();
+                        self.data.boards.push(imported.board);
+                        self.data.lists.extend(imported.lists);
+                        self.data.cards.extend(imported.cards);
+                        self.data.checklists.extend(imported.checklists);
+                        self.active_board_id = new_board_id;
+                        self.active_section = WorkspaceSection::Kanban;
+                        self.active_modal = ActiveModal::None;
+                        self.save();
+                    }
+                    Err(e) => {
+                        self.trello_error = Some(e);
+                    }
+                }
+            }
+            Message::TrelloApiFetched(Err(e)) => {
+                self.trello_loading = false;
+                self.trello_error = Some(e);
+            }
         }
         if self.pending_save {
             self.pending_save = false;

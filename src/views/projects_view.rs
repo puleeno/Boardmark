@@ -8,11 +8,16 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     let boards_header = row![
         text("Bảng Kanban").size(20).color(Color::from_rgb8(15, 23, 42)),
         iced::widget::horizontal_space(),
+        button(text("Import Trello").size(13))
+            .style(theme::ghost_button)
+            .padding([8, 14])
+            .on_press(Message::OpenModal(ActiveModal::TrelloImport)),
         button(text("+ Tạo bảng mới").size(13))
             .style(theme::primary_button)
             .padding([8, 14])
             .on_press(Message::OpenModal(ActiveModal::BoardSettings(None))),
     ]
+    .spacing(10)
     .align_y(Alignment::Center);
 
     let mut board_cards = row![].spacing(16);

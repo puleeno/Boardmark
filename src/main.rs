@@ -2,6 +2,7 @@ mod app;
 mod models;
 mod storage;
 mod theme;
+mod trello_import;
 mod views;
 
 use app::BoardmarkApp;

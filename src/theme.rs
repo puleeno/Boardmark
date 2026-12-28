@@ -12,21 +12,21 @@ pub fn hex_to_color(hex: &str) -> Color {
             return Color::from_rgb8(r, g, b);
         }
     }
-    Color::from_rgb8(29, 99, 216) // default cobalt
+    Color::from_rgb8(37, 99, 235) // vibrant indigo-blue
 }
 
 pub fn surface_card(_theme: &iced::Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(Color::WHITE)),
         border: Border {
-            color: Color::from_rgb8(226, 232, 240),
+            color: Color::from_rgba8(226, 232, 240, 0.9),
             width: 1.0,
-            radius: 10.0.into(),
+            radius: 12.0.into(),
         },
         shadow: Shadow {
             color: Color::from_rgba8(15, 23, 42, 0.06),
-            offset: Vector::new(0.0, 2.0),
-            blur_radius: 6.0,
+            offset: Vector::new(0.0, 3.0),
+            blur_radius: 10.0,
         },
         text_color: Some(Color::from_rgb8(15, 23, 42)),
     }
@@ -34,16 +34,16 @@ pub fn surface_card(_theme: &iced::Theme) -> container::Style {
 
 pub fn column_surface(_theme: &iced::Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(Color::from_rgba8(241, 245, 249, 0.92))),
+        background: Some(Background::Color(Color::from_rgba8(248, 250, 252, 0.86))),
         border: Border {
-            color: Color::from_rgba8(203, 213, 225, 0.8),
-            width: 1.0,
-            radius: 12.0.into(),
+            color: Color::from_rgba8(255, 255, 255, 0.65),
+            width: 1.2,
+            radius: 16.0.into(),
         },
         shadow: Shadow {
-            color: Color::from_rgba8(15, 23, 42, 0.08),
-            offset: Vector::new(0.0, 4.0),
-            blur_radius: 12.0,
+            color: Color::from_rgba8(15, 23, 42, 0.14),
+            offset: Vector::new(0.0, 8.0),
+            blur_radius: 24.0,
         },
         text_color: Some(Color::from_rgb8(15, 23, 42)),
     }
@@ -51,14 +51,18 @@ pub fn column_surface(_theme: &iced::Theme) -> container::Style {
 
 pub fn header_bar(_theme: &iced::Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(Color::from_rgba8(15, 23, 42, 0.88))),
+        background: Some(Background::Color(Color::from_rgba8(15, 23, 42, 0.94))),
         border: Border {
-            color: Color::from_rgba8(255, 255, 255, 0.1),
+            color: Color::from_rgba8(255, 255, 255, 0.08),
             width: 1.0,
             radius: 0.0.into(),
         },
+        shadow: Shadow {
+            color: Color::from_rgba8(0, 0, 0, 0.2),
+            offset: Vector::new(0.0, 2.0),
+            blur_radius: 8.0,
+        },
         text_color: Some(Color::WHITE),
-        ..Default::default()
     }
 }
 
@@ -77,7 +81,7 @@ pub fn sidebar_surface(_theme: &iced::Theme) -> container::Style {
 
 pub fn modal_backdrop(_theme: &iced::Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(Color::from_rgba8(15, 23, 42, 0.55))),
+        background: Some(Background::Color(Color::from_rgba8(15, 23, 42, 0.62))),
         ..Default::default()
     }
 }
@@ -86,14 +90,14 @@ pub fn modal_card(_theme: &iced::Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(Color::WHITE)),
         border: Border {
-            color: Color::from_rgb8(226, 232, 240),
+            color: Color::from_rgba8(226, 232, 240, 0.9),
             width: 1.0,
-            radius: 14.0.into(),
+            radius: 18.0.into(),
         },
         shadow: Shadow {
-            color: Color::from_rgba8(15, 23, 42, 0.25),
-            offset: Vector::new(0.0, 12.0),
-            blur_radius: 28.0,
+            color: Color::from_rgba8(15, 23, 42, 0.32),
+            offset: Vector::new(0.0, 18.0),
+            blur_radius: 40.0,
         },
         text_color: Some(Color::from_rgb8(15, 23, 42)),
     }
@@ -103,7 +107,7 @@ pub fn pill_badge(bg: Color, text: Color) -> impl Fn(&iced::Theme) -> container:
     move |_theme| container::Style {
         background: Some(Background::Color(bg)),
         border: Border {
-            radius: 6.0.into(),
+            radius: 8.0.into(),
             ..Default::default()
         },
         text_color: Some(text),
@@ -112,7 +116,7 @@ pub fn pill_badge(bg: Color, text: Color) -> impl Fn(&iced::Theme) -> container:
 }
 
 pub fn primary_button(_theme: &iced::Theme, status: button::Status) -> button::Style {
-    let base_bg = Color::from_rgb8(29, 99, 216);
+    let base_bg = Color::from_rgb8(37, 99, 235);
     let bg = match status {
         button::Status::Hovered => Color::from_rgb8(29, 78, 216),
         button::Status::Pressed => Color::from_rgb8(30, 64, 175),
@@ -122,24 +126,28 @@ pub fn primary_button(_theme: &iced::Theme, status: button::Status) -> button::S
         background: Some(Background::Color(bg)),
         text_color: Color::WHITE,
         border: Border {
-            radius: 8.0.into(),
+            radius: 10.0.into(),
             ..Default::default()
         },
-        ..Default::default()
+        shadow: Shadow {
+            color: Color::from_rgba8(37, 99, 235, 0.25),
+            offset: Vector::new(0.0, 2.0),
+            blur_radius: 6.0,
+        },
     }
 }
 
 pub fn ghost_button(_theme: &iced::Theme, status: button::Status) -> button::Style {
     let bg = match status {
-        button::Status::Hovered => Some(Background::Color(Color::from_rgba8(148, 163, 184, 0.18))),
-        button::Status::Pressed => Some(Background::Color(Color::from_rgba8(148, 163, 184, 0.28))),
+        button::Status::Hovered => Some(Background::Color(Color::from_rgba8(148, 163, 184, 0.16))),
+        button::Status::Pressed => Some(Background::Color(Color::from_rgba8(148, 163, 184, 0.26))),
         _ => None,
     };
     button::Style {
         background: bg,
         text_color: Color::from_rgb8(51, 65, 85),
         border: Border {
-            radius: 8.0.into(),
+            radius: 10.0.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -149,20 +157,21 @@ pub fn ghost_button(_theme: &iced::Theme, status: button::Status) -> button::Sty
 pub fn dark_header_button(active: bool) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
     move |_theme, status| {
         let bg = if active {
-            Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.2)))
+            Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.22)))
         } else {
             match status {
                 button::Status::Hovered => Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.12))),
-                button::Status::Pressed => Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.22))),
-                _ => None,
+                button::Status::Pressed => Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.24))),
+                _ => Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.04))),
             }
         };
         button::Style {
             background: bg,
             text_color: Color::WHITE,
             border: Border {
-                radius: 8.0.into(),
-                ..Default::default()
+                radius: 10.0.into(),
+                width: if active { 1.0 } else { 0.0 },
+                color: Color::from_rgba8(255, 255, 255, 0.25),
             },
             ..Default::default()
         }
@@ -179,7 +188,7 @@ pub fn danger_button(_theme: &iced::Theme, status: button::Status) -> button::St
         background: Some(Background::Color(bg)),
         text_color: Color::WHITE,
         border: Border {
-            radius: 8.0.into(),
+            radius: 10.0.into(),
             ..Default::default()
         },
         ..Default::default()

@@ -140,10 +140,10 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                 scrollable(cards_col).height(Length::Shrink),
                 add_card_area,
             ]
-            .spacing(12)
-            .padding(12),
+            .spacing(14)
+            .padding(16),
         )
-        .width(Length::Fixed(300.0))
+        .width(Length::Fixed(316.0))
         .style(theme::column_surface);
 
         cols_row = cols_row.push(col_box);
@@ -326,23 +326,27 @@ fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a,
 
     let card_btn = button(inner)
         .style(|_t, status| {
-            let border_color = match status {
-                button::Status::Hovered => Color::from_rgb8(29, 99, 216),
-                _ => Color::from_rgb8(226, 232, 240),
+            let (border_color, shadow_alpha) = match status {
+                button::Status::Hovered => (Color::from_rgb8(37, 99, 235), 0.14),
+                _ => (Color::from_rgba8(226, 232, 240, 0.9), 0.06),
             };
             button::Style {
                 background: Some(iced::Background::Color(Color::WHITE)),
                 border: iced::Border {
                     color: border_color,
                     width: 1.0,
-                    radius: 10.0.into(),
+                    radius: 12.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: Color::from_rgba8(15, 23, 42, shadow_alpha),
+                    offset: iced::Vector::new(0.0, 3.0),
+                    blur_radius: 10.0,
                 },
                 text_color: Color::from_rgb8(15, 23, 42),
-                ..Default::default()
             }
         })
         .width(Length::Fill)
-        .padding(10)
+        .padding(14)
         .on_press(Message::OpenCardDetail(card.id.clone()));
 
     card_btn.into()

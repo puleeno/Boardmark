@@ -2359,9 +2359,11 @@ impl BoardmarkApp {
             .padding(9)
             .on_press(Message::SignOut);
 
-        // Drag regions: brand area + flexible middle space + the top strip
-        // that sits under the native traffic-light buttons.
-        let drag_brand = mouse_area(brand).on_press(Message::TitlebarDrag);
+        // Brand/logo click navigates back to the Kanban board.
+        let brand_btn = button(brand)
+            .style(theme::ghost_button)
+            .padding([4, 8])
+            .on_press(Message::SwitchSection(WorkspaceSection::Kanban));
         let drag_space = mouse_area(iced::widget::horizontal_space())
             .on_press(Message::TitlebarDrag);
         let drag_top = mouse_area(
@@ -2372,7 +2374,7 @@ impl BoardmarkApp {
         .on_press(Message::TitlebarDrag);
 
         let controls = row![
-            drag_brand,
+            brand_btn,
             nav_kanban,
             nav_bookmarks,
             nav_notes,

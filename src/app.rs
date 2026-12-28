@@ -98,6 +98,7 @@ pub struct BoardmarkApp {
     // Command Palette
     pub command_query: String,
     pub pending_save: bool,
+    pub dark_mode: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -207,6 +208,7 @@ pub enum Message {
     // Turso Sync
     TursoLoaded(Result<WorkspaceData, String>),
     TursoSaved(Result<(), String>),
+    ToggleDarkMode,
 }
 
 impl BoardmarkApp {
@@ -273,6 +275,7 @@ impl BoardmarkApp {
 
             command_query: String::new(),
             pending_save: false,
+            dark_mode: false,
         };
 
         (app, Task::perform(storage::load_from_turso(), Message::TursoLoaded))
@@ -1040,6 +1043,9 @@ impl BoardmarkApp {
                 }
             }
             Message::TursoLoaded(Err(_)) | Message::TursoSaved(_) => {}
+            Message::ToggleDarkMode => {
+                self.dark_mode = !self.dark_mode;
+            }
         }
         if self.pending_save {
             self.pending_save = false;
@@ -1148,6 +1154,11 @@ impl BoardmarkApp {
             .padding([6, 12])
             .on_press(Message::OpenModal(ActiveModal::CommandPalette));
 
+        let theme_btn = button(text(if self.dark_mode { "☀ Sáng" } else { "🌙 Tối" }).size(13))
+            .style(theme::dark_header_button(false))
+            .padding([6, 12])
+            .on_press(Message::ToggleDarkMode);
+
         let user_name = self.current_user_name();
         let signout_btn = button(text(format!("{} · Thoát", user_name)).size(13))
             .style(theme::dark_header_button(false))
@@ -1161,6 +1172,7 @@ impl BoardmarkApp {
             nav_projects,
             iced::widget::horizontal_space(),
             cmd_btn,
+            theme_btn,
             signout_btn,
         ]
         .spacing(10)

@@ -1,8 +1,10 @@
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=.env");
+    println!("cargo:rerun-if-changed=resources/app.rc");
 
     let env_path = Path::new(".env");
     if let Ok(content) = fs::read_to_string(env_path) {
@@ -20,4 +22,45 @@ fn main() {
             }
         }
     }
+
+    if cfg!(target_os = "windows") {
+        let out_dir_str = std::env::var("OUT_DIR").unwrap_or_else(|_| "target/release".to_string());
+        let out_dir = Path::new(&out_dir_str);
+        let res_out = out_dir.join("app.res");
+        let rc_src = Path::new("resources/app.rc");
+
+        let rc_exe = find_rc_exe();
+
+        if let Some(rc) = rc_exe {
+            let status = Command::new(rc)
+                .arg(format!("/fo{}", res_out.display()))
+                .arg(rc_src)
+                .status();
+
+            match status {
+                Ok(s) if s.success() => {
+                    println!("cargo:rustc-link-arg={}", res_out.display());
+                }
+                _ => {
+                    eprintln!("warning: failed to compile resources/app.rc with rc.exe");
+                }
+            }
+        } else {
+            eprintln!("warning: rc.exe not found; Windows app icon will not be embedded");
+        }
+    }
+}
+
+fn find_rc_exe() -> Option<String> {
+    let candidates = [
+        r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\rc.exe",
+        r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x86\rc.exe",
+        r"C:\Program Files (x86)\Windows Kits\10\bin\arm64\rc.exe",
+    ];
+    for c in &candidates {
+        if Path::new(c).exists() {
+            return Some(c.to_string());
+        }
+    }
+    None
 }

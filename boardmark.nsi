@@ -68,21 +68,10 @@ Section "MainSection" SEC01
     SetOutPath "$INSTDIR"
 
     File /r "target\release\boardmark.exe"
-
-    ${If} FileExists "target\release\boardmark.pdb"
-        File /r "target\release\boardmark.pdb"
-    ${EndIf}
     File /r ".env"
 
-    ${If} FileExists "$INSTDIR\assets\images\*"
-        CreateDirectory "$INSTDIR\assets\images"
-        File /r "assets\images\*"
-    ${EndIf}
-
-    ${If} FileExists "$INSTDIR\workspace.json"
-        CreateDirectory "$INSTDIR"
-        File /r "workspace.json"
-    ${EndIf}
+    CreateDirectory "$INSTDIR\assets\images"
+    File /r "assets\images\*"
 
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 
@@ -123,7 +112,6 @@ Function .onInit
         SetShellVarContext current
     ${EndIf}
 
-    !insertmacro MUI_FUNCTION_GETINSTALLDIR
     ${If} $INSTDIR == ""
         StrCpy $INSTDIR "$PROGRAMFILES64\${APP_NAME}"
     ${EndIf}
@@ -133,7 +121,6 @@ Function un.onInit
     ${If} ${RunningX64}
         SetRegView 64
     ${EndIf}
-    !insertmacro MUI_UNFUNCTION_GETINSTALLDIR
 FunctionEnd
 
 Section "Uninstall"

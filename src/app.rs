@@ -1887,19 +1887,6 @@ impl BoardmarkApp {
     #[cfg(target_os = "windows")]
     fn view_titlebar(&self) -> Element<'_, Message> {
         // Windows: custom window controls (minimize, maximize, close)
-        let drag_zone = mouse_area(
-            container(
-                text("Boardmark")
-                    .size(12)
-                    .color(theme::text_muted()),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(Alignment::Center)
-            .align_y(Alignment::Center),
-        )
-        .on_press(Message::TitlebarDrag);
-
         let close_btn = button(text("✕").size(14))
             .padding([0, 12])
             .height(Length::Fixed(30.0))
@@ -1941,28 +1928,13 @@ impl BoardmarkApp {
             })
             .on_press(Message::MinimizeWindow);
 
-        let window_controls = row![minimize_btn, maximize_btn, close_btn];
-
-        let bar = row![drag_zone, window_controls]
-            .width(Length::Fill)
-            .height(Length::Fixed(30.0))
+        let window_controls = row![minimize_btn, maximize_btn, close_btn]
             .align_y(Alignment::Center);
 
-        container(bar)
+        container(window_controls)
             .width(Length::Fill)
-            .style(|_t| iced::widget::container::Style {
-                background: Some(iced::Background::Color(if theme::is_dark() {
-                    Color::from_rgba8(10, 15, 28, 0.9)
-                } else {
-                    Color::from_rgba8(255, 255, 255, 0.92)
-                })),
-                border: iced::Border {
-                    color: theme::border(),
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
-                ..Default::default()
-            })
+            .height(Length::Fixed(30.0))
+            .align_x(Alignment::End)
             .into()
     }
 

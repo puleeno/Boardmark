@@ -35,20 +35,17 @@ pub fn main() -> iced::Result {
     })
     .subscription(BoardmarkApp::subscription)
     .window({
-        let mut settings = iced::window::Settings {
+        let settings = iced::window::Settings {
             size: Size::new(ws.width.max(800.0), ws.height.max(600.0)),
             min_size: Some(Size::new(800.0, 600.0)),
             position,
             ..Default::default()
         };
-        // Windows: custom titlebar with no decorations and custom controls
+        // Windows: keep decorations for now, add custom controls in UI
         #[cfg(target_os = "windows")]
         {
-            settings.decorations = false;
-            settings.platform_specific = iced::window::settings::PlatformSpecific {
-                undecorated_shadow: true,
-                ..Default::default()
-            };
+            // Keep decorations to ensure window is visible
+            // Custom controls will be rendered in the UI
         }
         // Other platforms: default decorations with native titlebar
         #[cfg(not(target_os = "windows"))]

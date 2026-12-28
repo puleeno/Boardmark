@@ -316,16 +316,13 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         _ => container(text("")).into(),
     };
 
+    // Track the cursor continuously so CardPress can tell a click from a drag.
     let board_area = mouse_area(
         stack![foreground, ghost_layer]
             .width(Length::Fill)
             .height(Length::Fill),
-    );
-    let board_area = if app.drag_active {
-        board_area.on_move(|p| Message::DragCursorMove(p))
-    } else {
-        board_area
-    };
+    )
+    .on_move(|p| Message::DragCursorMove(p));
 
     if let Some(b) = board {
         match b.background_type {
@@ -376,9 +373,26 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     }
 }
 
+/// Invisible top/bottom halves of a card used to detect whether the drag
+/// cursor is in the upper or lower half for precise drop positioning.
+fn drop_zone<'a>(card_id: &str, top: bool) -> Element<'a, Message> {
+    container(
+        mouse_area(container(text(" ")).width(Length::Fill).height(Length::Fill))
+            .on_enter(Message::DropZoneEnter(card_id.to_string(), top))
+            .on_exit(Message::DropZoneExit(card_id.to_string(), top)),
+    )
+    .width(Length::Fill)
+    .height(Length::FillPortion(1))
+    .into()
+}
+
 fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a, Message> {
     let visual = card_visual(app, card, false);
-    mouse_area(visual)
+    let zones = column![drop_zone(&card.id, true), drop_zone(&card.id, false)]
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let stacked = stack![visual, zones].width(Length::Fill);
+    mouse_area(stacked)
         .on_press(Message::CardPress(card.id.clone()))
         .on_release(Message::CardRelease(card.id.clone()))
         .on_right_press(Message::OpenModal(ActiveModal::CardMenu(card.id.clone())))

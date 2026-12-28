@@ -170,6 +170,8 @@ pub struct BoardmarkApp {
     drag_moved: bool,
     pub hovered_card_id: Option<String>,
     pub drag_cursor: Option<Point>,
+    drag_press_pos: Option<Point>,
+    drag_insert: Option<(String, bool)>,
     last_drag_end: Option<std::time::Instant>,
     last_titlebar_press: Option<std::time::Instant>,
     pub window_state: storage::WindowState,
@@ -291,6 +293,8 @@ pub enum Message {
     CardRelease(String),
     CardHoverEnter(String),
     CardHoverExit,
+    DropZoneEnter(String, bool),
+    DropZoneExit(String, bool),
     DragCursorMove(Point),
     ColumnRelease(String),
     ListDragEnter(String),
@@ -403,6 +407,8 @@ impl BoardmarkApp {
             drag_moved: false,
             hovered_card_id: None,
             drag_cursor: None,
+            drag_press_pos: None,
+            drag_insert: None,
             last_drag_end: None,
             last_titlebar_press: None,
             window_state: storage::load_window_state(),
@@ -498,21 +504,57 @@ impl BoardmarkApp {
     }
 
     /// Commits the pending drag & drop: moves `card_id` into the column the
-    /// cursor is over (`drag_hover_list`), inserting before the hovered card
-    /// or at the end. Callers must clear `drag_active` first so the trailing
-    /// `save()` reindexes the search engine.
+    /// cursor is over (`drag_hover_list`), inserting at the position tracked
+    /// by the drop zones (`drag_insert`). Callers must clear `drag_active`
+    /// first so the trailing `save()` reindexes the search engine.
     fn commit_drag_drop(&mut self, card_id: &str) {
-        let Some(list_id) = self.drag_hover_list.clone() else {
-            return;
+        eprintln!("[dnd] commit {card_id} insert={:?} hover={:?}", self.drag_insert, self.drag_hover_list);
+        let insert = self.drag_insert.take();
+        // The drop target is the list of the card under the cursor (tracked
+        // by the drop zones); fall back to the highlighted column for
+        // empty-space drops, which appends at the end.
+        let (list_id, before) = match &insert {
+            Some((cid, top)) => {
+                let Some(zone_card) =
+                    self.data.cards.iter().find(|c| c.id == *cid)
+                else {
+                    return;
+                };
+                let list_id = zone_card.list_id.clone();
+                let before = if *top {
+                    Some(cid.clone())
+                } else {
+                    self.next_card_id(cid, card_id, &list_id)
+                };
+                (list_id, before)
+            }
+            None => {
+                let Some(list_id) = self.drag_hover_list.clone() else {
+                    return;
+                };
+                (list_id, None)
+            }
         };
-        let before = self.hovered_card_id.as_deref().and_then(|hid| {
-            self.data
-                .cards
-                .iter()
-                .find(|c| c.id == hid && c.list_id == list_id)
-                .map(|c| c.id.clone())
-        });
         self.reorder_card_in_list(card_id, &list_id, before.as_deref());
+    }
+
+    /// Returns the id of the card right after `zone_card_id` within `list_id`,
+    /// excluding the dragged card itself.
+    fn next_card_id(
+        &self,
+        zone_card_id: &str,
+        dragged_id: &str,
+        list_id: &str,
+    ) -> Option<String> {
+        let mut cards: Vec<&BoardCard> = self
+            .data
+            .cards
+            .iter()
+            .filter(|c| c.list_id == list_id && c.id != dragged_id)
+            .collect();
+        cards.sort_by_key(|c| c.position);
+        let idx = cards.iter().position(|c| c.id == zone_card_id)?;
+        cards.get(idx + 1).map(|c| c.id.clone())
     }
 
     fn reorder_card_in_list(
@@ -1271,13 +1313,50 @@ impl BoardmarkApp {
 
             // Kanban drag & drop
             Message::CardPress(card_id) => {
-                self.drag_card_id = Some(card_id);
+                self.drag_card_id = Some(card_id.clone());
                 self.drag_active = true;
                 self.drag_moved = false;
-                self.drag_hover_list = None;
+                self.drag_insert = None;
+                self.drag_press_pos = self.drag_cursor;
+                // The press starts inside the card's own column.
+                self.drag_hover_list = self
+                    .data
+                    .cards
+                    .iter()
+                    .find(|c| c.id == card_id)
+                    .map(|c| c.list_id.clone());
+            }
+            Message::DropZoneEnter(card_id, top) => {
+                eprintln!("[dnd] zone enter {card_id} top={top} active={}", self.drag_active);
+                if self.drag_active {
+                    self.drag_insert = Some((card_id, top));
+                }
+            }
+            Message::DropZoneExit(card_id, top) => {
+                eprintln!("[dnd] zone exit {card_id} top={top}");
+                if self.drag_active
+                    && matches!(
+                        &self.drag_insert,
+                        Some((id, t)) if *id == card_id && *t == top
+                    )
+                {
+                    self.drag_insert = None;
+                }
             }
             Message::DragCursorMove(point) => {
                 self.drag_cursor = Some(point);
+                // A press becomes a drag once the cursor travels far enough.
+                if self.drag_active
+                    && !self.drag_moved
+                    && self
+                        .drag_press_pos
+                        .map(|pp| {
+                            (point.x - pp.x).hypot(point.y - pp.y) > 8.0
+                        })
+                        .unwrap_or(false)
+                {
+                    self.drag_moved = true;
+                }
             }
             Message::CardHoverEnter(card_id) => {
                 self.hovered_card_id = Some(card_id);
@@ -1295,6 +1374,7 @@ impl BoardmarkApp {
                     } else {
                         self.drag_active = false;
                         self.drag_hover_list = None;
+                        self.drag_insert = None;
                         if dragged_id == released_card_id {
                             // Plain click → open card details.
                             self.open_card_detail(&dragged_id);
@@ -1313,6 +1393,7 @@ impl BoardmarkApp {
                     }
                     self.drag_moved = false;
                     self.drag_hover_list = None;
+                    self.drag_insert = None;
                 }
             }
             Message::ListDragEnter(list_id) => {
@@ -1339,6 +1420,7 @@ impl BoardmarkApp {
                     }
                     self.drag_moved = false;
                     self.drag_hover_list = None;
+                    self.drag_insert = None;
                 }
             }
 

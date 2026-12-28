@@ -32,21 +32,16 @@ fn main() {
         let rc_exe = find_rc_exe();
 
         if let Some(rc) = rc_exe {
-            let status = Command::new(rc)
+            let status = Command::new(&rc)
                 .arg(format!("/fo{}", res_out.display()))
                 .arg(rc_src)
                 .status();
 
-            match status {
-                Ok(s) if s.success() => {
+            if let Ok(s) = status {
+                if s.success() {
                     println!("cargo:rustc-link-arg={}", res_out.display());
                 }
-                _ => {
-                    eprintln!("warning: failed to compile resources/app.rc with rc.exe");
-                }
             }
-        } else {
-            eprintln!("warning: rc.exe not found; Windows app icon will not be embedded");
         }
     }
 }

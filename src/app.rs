@@ -204,6 +204,9 @@ pub enum Message {
 
     // Window chrome (custom titlebar)
     TitlebarDrag,
+    CloseWindow,
+    MinimizeWindow,
+    MaximizeWindow,
 
     // Navigation
     SwitchSection(WorkspaceSection),
@@ -659,9 +662,85 @@ impl BoardmarkApp {
                     .unwrap_or(false);
                 self.last_titlebar_press = Some(now);
                 if is_double {
+                    #[cfg(target_os = "macos")]
                     crate::window_chrome::zoom_window();
+                    #[cfg(target_os = "windows")]
+                    crate::window_chrome::zoom_window();
+                    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+                    {
+                        return iced::window::get_latest()
+                            .then(|id| {
+                                if let Some(id) = id {
+                                    iced::window::maximize(id, true)
+                                } else {
+                                    Task::none()
+                                }
+                            });
+                    }
                 } else {
+                    #[cfg(target_os = "macos")]
                     crate::window_chrome::drag_window();
+                    #[cfg(target_os = "windows")]
+                    crate::window_chrome::drag_window();
+                    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+                    {
+                        return iced::window::get_latest()
+                            .then(|id| {
+                                if let Some(id) = id {
+                                    iced::window::drag(id)
+                                } else {
+                                    Task::none()
+                                }
+                            });
+                    }
+                }
+            }
+
+            Message::CloseWindow => {
+                #[cfg(target_os = "windows")]
+                crate::window_chrome::close_window();
+                #[cfg(not(target_os = "windows"))]
+                {
+                    return iced::window::get_latest()
+                        .then(|id| {
+                            if let Some(id) = id {
+                                iced::window::close(id)
+                            } else {
+                                Task::none()
+                            }
+                        });
+                }
+            }
+
+            Message::MinimizeWindow => {
+                #[cfg(target_os = "windows")]
+                crate::window_chrome::minimize_window();
+                #[cfg(not(target_os = "windows"))]
+                {
+                    return iced::window::get_latest()
+                        .then(|id| {
+                            if let Some(id) = id {
+                                iced::window::minimize(id, true)
+                            } else {
+                                Task::none()
+                            }
+                        });
+                }
+            }
+
+            Message::MaximizeWindow => {
+                #[cfg(target_os = "windows")]
+                crate::window_chrome::zoom_window();
+                #[cfg(not(target_os = "windows"))]
+                {
+                    return iced::window::get_latest()
+                        .then(|id| {
+                            if let Some(id) = id {
+                                iced::window::toggle_maximize(id)
+                            } else {
+                                Task::none()
+                            }
+                        });
                 }
             }
 
@@ -1805,6 +1884,7 @@ impl BoardmarkApp {
     }
 
     /// Slim custom titlebar: drag area under the native macOS traffic lights.
+    /// On Windows, includes custom window control buttons.
     fn view_titlebar(&self) -> Element<'_, Message> {
         let drag_zone = mouse_area(
             container(
@@ -1819,7 +1899,56 @@ impl BoardmarkApp {
         )
         .on_press(Message::TitlebarDrag);
 
-        let bar = row![drag_zone]
+        #[cfg(target_os = "windows")]
+        let window_controls = {
+            let close_btn = button(text("✕").size(14))
+                .padding([0, 12])
+                .height(Length::Fixed(30.0))
+                .style(move |_theme, _status| button::Style {
+                    background: Some(iced::Background::Color(Color::from_rgba8(232, 17, 35, 1.0))),
+                    text_color: Color::WHITE,
+                    border: iced::Border::default(),
+                    ..Default::default()
+                })
+                .on_press(Message::CloseWindow);
+
+            let maximize_btn = button(text("□").size(12))
+                .padding([0, 12])
+                .height(Length::Fixed(30.0))
+                .style(move |_theme, _status| button::Style {
+                    background: Some(iced::Background::Color(if theme::is_dark() {
+                        Color::from_rgba8(50, 50, 50, 1.0)
+                    } else {
+                        Color::from_rgba8(240, 240, 240, 1.0)
+                    })),
+                    text_color: theme::text_primary(),
+                    border: iced::Border::default(),
+                    ..Default::default()
+                })
+                .on_press(Message::MaximizeWindow);
+
+            let minimize_btn = button(text("─").size(12))
+                .padding([0, 12])
+                .height(Length::Fixed(30.0))
+                .style(move |_theme, _status| button::Style {
+                    background: Some(iced::Background::Color(if theme::is_dark() {
+                        Color::from_rgba8(50, 50, 50, 1.0)
+                    } else {
+                        Color::from_rgba8(240, 240, 240, 1.0)
+                    })),
+                    text_color: theme::text_primary(),
+                    border: iced::Border::default(),
+                    ..Default::default()
+                })
+                .on_press(Message::MinimizeWindow);
+
+            row![minimize_btn, maximize_btn, close_btn]
+        };
+
+        #[cfg(not(target_os = "windows"))]
+        let window_controls = row![];
+
+        let bar = row![drag_zone, window_controls]
             .width(Length::Fill)
             .height(Length::Fixed(30.0))
             .align_y(Alignment::Center);

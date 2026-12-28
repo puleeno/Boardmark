@@ -51,6 +51,15 @@ pub fn main() -> iced::Result {
                 fullsize_content_view: true,
             };
         }
+        // Windows: custom titlebar with no decorations
+        #[cfg(target_os = "windows")]
+        {
+            settings.decorations = false;
+            settings.platform_specific = iced::window::settings::PlatformSpecific {
+                undecorated_shadow: true,
+                ..Default::default()
+            };
+        }
         settings
     })
     .run_with(BoardmarkApp::new)

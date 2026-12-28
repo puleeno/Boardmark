@@ -82,8 +82,95 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                 .height(Length::Fill)
                 .padding(16);
 
+            // Checklist của ghi chú
+            let mut note_items: Vec<_> = note.checklist.iter().collect();
+            note_items.sort_by_key(|i| i.position);
+            let checklist_done = note_items.iter().filter(|i| i.done).count();
+
+            let mut checklist_rows: iced::widget::Column<'_, Message> =
+                column![].spacing(4);
+            for item in note_items {
+                checklist_rows = checklist_rows.push(
+                    row![
+                        button(
+                            row![
+                                if item.done {
+                                    crate::icons::check(13.0, theme::success())
+                                } else {
+                                    crate::icons::x(13.0, theme::text_muted())
+                                },
+                                text(&item.text)
+                                    .size(13)
+                                    .color(if item.done {
+                                        theme::text_muted()
+                                    } else {
+                                        theme::text_primary()
+                                    }),
+                            ]
+                            .spacing(8)
+                            .align_y(Alignment::Center),
+                        )
+                        .style(theme::ghost_button)
+                        .width(Length::Fill)
+                        .padding([6, 9])
+                        .on_press(Message::ToggleNoteChecklistItem(item.id.clone())),
+                        button(crate::icons::trash(13.0, theme::text_muted()))
+                            .style(theme::ghost_button)
+                            .padding(6)
+                            .on_press(Message::DeleteNoteChecklistItem(item.id.clone())),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+                );
+            }
+
+            let checklist_list_el: Element<'_, Message> = if note.checklist.is_empty() {
+                text(i18n::tr(lang, "No checklist items yet."))
+                    .size(11)
+                    .color(theme::text_muted())
+                    .into()
+            } else {
+                scrollable(checklist_rows)
+                    .style(theme::scrollable)
+                    .height(Length::Fixed(140.0))
+                    .into()
+            };
+
+            let checklist_block = column![
+                row![
+                    crate::icons::checklist(13.0, theme::text_secondary()),
+                    text(i18n::tr(lang, "Checklist"))
+                        .size(12)
+                        .color(theme::text_secondary()),
+                    iced::widget::horizontal_space(),
+                    text(format!("{}/{}", checklist_done, note.checklist.len()))
+                        .size(11)
+                        .color(theme::text_muted()),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+                checklist_list_el,
+                row![
+                    text_input(
+                        &i18n::tr(lang, "Add checklist item..."),
+                        &app.note_checklist_text,
+                    )
+                    .on_input(Message::NoteChecklistTextChanged)
+                    .on_submit(Message::AddNoteChecklistItem)
+                    .padding(9)
+                    .size(12)
+                    .style(theme::input),
+                    button(text(i18n::tr(lang, "Add")).size(12).color(theme::accent_text()))
+                        .style(theme::ghost_button)
+                        .padding([9, 13])
+                        .on_press(Message::AddNoteChecklistItem),
+                ]
+                .spacing(8),
+            ]
+            .spacing(8);
+
             container(
-                column![top_actions, meta_line, editor]
+                column![top_actions, meta_line, editor, checklist_block]
                     .spacing(14)
                     .padding(22),
             )

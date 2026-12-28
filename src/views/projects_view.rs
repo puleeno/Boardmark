@@ -54,6 +54,23 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             .filter(|c| c.project_id == proj.id && !c.archived)
             .count();
 
+        let tags_el: Element<'_, Message> = if proj.tags.is_empty() {
+            container(text("")).into()
+        } else {
+            let mut tag_row = row![].spacing(5);
+            for tag in &proj.tags {
+                tag_row = tag_row.push(
+                    container(text(tag).size(10).color(theme::text_secondary()))
+                        .padding([2, 8])
+                        .style(theme::pill_badge(
+                            theme::surface_strong(),
+                            theme::text_secondary(),
+                        )),
+                );
+            }
+            tag_row.wrap().into()
+        };
+
         let p_content = column![
             row![
                 container(text(" ").size(10))
@@ -78,6 +95,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             text(&proj.description)
                 .size(13)
                 .color(theme::text_secondary()),
+            tags_el,
             {
                 let mut actions = row![
                     button(text(i18n::tr(lang, "Edit")).size(12).color(theme::text_secondary()))

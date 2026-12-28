@@ -70,6 +70,8 @@ pub struct Project {
     pub description: String,
     pub color: String,
     pub is_default: bool,
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub archived: bool,
     pub position: i64,
     pub created_at: i64,

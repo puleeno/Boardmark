@@ -183,6 +183,7 @@ pub struct BoardmarkApp {
     pub project_name_input: String,
     pub project_desc_input: String,
     pub project_color_input: String,
+    pub project_tags_input: String,
 
     // Bookmark Manager state
     pub bm_scope: BookmarkFilterScope,
@@ -319,6 +320,7 @@ pub enum Message {
     ProjectNameChanged(String),
     ProjectDescChanged(String),
     ProjectColorChanged(String),
+    ProjectTagsChanged(String),
     SaveProject,
     DeleteProject(String),
 
@@ -442,6 +444,7 @@ impl BoardmarkApp {
             project_name_input: String::new(),
             project_desc_input: String::new(),
             project_color_input: PROJECT_COLORS[0].to_string(),
+            project_tags_input: String::new(),
 
             bm_scope: BookmarkFilterScope::All,
             bm_search: String::new(),
@@ -870,12 +873,14 @@ impl BoardmarkApp {
                             self.project_name_input = p.name.clone();
                             self.project_desc_input = p.description.clone();
                             self.project_color_input = p.color.clone();
+                            self.project_tags_input = p.tags.join(", ");
                         }
                     }
                     ActiveModal::ProjectForm(None) => {
                         self.project_name_input.clear();
                         self.project_desc_input.clear();
                         self.project_color_input = PROJECT_COLORS[0].to_string();
+                        self.project_tags_input.clear();
                     }
                     ActiveModal::ListForm(id) => {
                         if let Some(l) = self.data.lists.iter().find(|l| &l.id == id) {
@@ -1332,16 +1337,24 @@ impl BoardmarkApp {
             Message::ProjectNameChanged(v) => self.project_name_input = v,
             Message::ProjectDescChanged(v) => self.project_desc_input = v,
             Message::ProjectColorChanged(v) => self.project_color_input = v,
+            Message::ProjectTagsChanged(v) => self.project_tags_input = v,
             Message::SaveProject => {
                 let name = self.project_name_input.trim().to_string();
                 if !name.is_empty() {
                     let now = Utc::now().timestamp();
+                    let tags: Vec<String> = self
+                        .project_tags_input
+                        .split(',')
+                        .map(|t| t.trim().to_string())
+                        .filter(|t| !t.is_empty())
+                        .collect();
                     match &self.active_modal {
                         ActiveModal::ProjectForm(Some(id)) => {
                             if let Some(p) = self.data.projects.iter_mut().find(|p| &p.id == id) {
                                 p.name = name;
                                 p.description = self.project_desc_input.clone();
                                 p.color = self.project_color_input.clone();
+                                p.tags = tags;
                                 p.updated_at = now;
                             }
                         }
@@ -1355,6 +1368,7 @@ impl BoardmarkApp {
                                 description: self.project_desc_input.clone(),
                                 color: self.project_color_input.clone(),
                                 is_default: false,
+                                tags,
                                 archived: false,
                                 position: max_pos + 1000,
                                 created_at: now,
@@ -1832,6 +1846,7 @@ impl BoardmarkApp {
                         owner_id: self.current_uid(),
                         title: i18n::tr(self.lang(), "New note title"),
                         content: String::new(),
+                        checklist: vec![],
                         color: "#1D63D8".to_string(),
                         pinned: false,
                         archived: false,

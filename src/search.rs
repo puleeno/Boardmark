@@ -7,6 +7,7 @@ use tantivy::collector::DocSetCollector;
 use tantivy::query::{BooleanQuery, Occur, Query, RegexQuery};
 use tantivy::schema::{Field, Schema, Value, STORED, STRING, TEXT};
 use tantivy::{doc, Index, IndexReader, TantivyDocument};
+use unicode_normalization::UnicodeNormalization;
 
 use crate::models::kanban::find_label;
 use crate::storage::WorkspaceData;
@@ -94,10 +95,12 @@ impl SearchEngine {
                 body.push('\n');
                 body.push_str(&l.title);
             }
+            let title = normalize_text(&card.title);
+            let body = normalize_text(&body);
             let _ = writer.add_document(doc!(
                 self.kind_field => "card",
                 self.id_field => card.id.as_str(),
-                self.title_field => card.title.as_str(),
+                self.title_field => title.as_str(),
                 self.body_field => body.as_str(),
             ));
         }
@@ -117,29 +120,35 @@ impl SearchEngine {
                 bm.tags.join(" "),
                 collection_name,
             );
+            let title = normalize_text(&bm.title);
+            let body = normalize_text(&body);
             let _ = writer.add_document(doc!(
                 self.kind_field => "bookmark",
                 self.id_field => bm.id.as_str(),
-                self.title_field => bm.title.as_str(),
+                self.title_field => title.as_str(),
                 self.body_field => body.as_str(),
             ));
         }
 
         for project in &data.projects {
+            let title = normalize_text(&project.name);
+            let body = normalize_text(&project.description);
             let _ = writer.add_document(doc!(
                 self.kind_field => "project",
                 self.id_field => project.id.as_str(),
-                self.title_field => project.name.as_str(),
-                self.body_field => project.description.as_str(),
+                self.title_field => title.as_str(),
+                self.body_field => body.as_str(),
             ));
         }
 
         for note in &data.notes {
+            let title = normalize_text(&note.title);
+            let body = normalize_text(&note.content);
             let _ = writer.add_document(doc!(
                 self.kind_field => "note",
                 self.id_field => note.id.as_str(),
-                self.title_field => note.title.as_str(),
-                self.body_field => note.content.as_str(),
+                self.title_field => title.as_str(),
+                self.body_field => body.as_str(),
             ));
         }
 
@@ -164,7 +173,7 @@ impl SearchEngine {
         let terms: Vec<String> = query
             .split(|c: char| !c.is_alphanumeric())
             .filter(|t| !t.is_empty())
-            .map(|t| t.to_lowercase())
+            .map(|t| normalize_text(t))
             .collect();
         if terms.is_empty() {
             return out;
@@ -224,6 +233,23 @@ impl SearchEngine {
     }
 }
 
+/// Lowercase + strip Vietnamese/Unicode diacritics (NFD, drop combining
+/// marks, map đ→d) so searches match with or without tone marks:
+/// "khong" finds "không" and vice versa.
+fn normalize_text(s: &str) -> String {
+    s.nfd()
+        .filter_map(|c| match c {
+            // Letters that do not decompose under NFD.
+            'đ' | 'Đ' => Some('d'),
+            'ư' | 'Ư' => Some('u'),
+            'ơ' | 'Ơ' => Some('o'),
+            '\u{0300}'..='\u{036F}' => None,
+            c => Some(c),
+        })
+        .collect::<String>()
+        .to_lowercase()
+}
+
 /// Escape regex metacharacters so user input is matched literally.
 fn escape_regex(term: &str) -> String {
     let mut out = String::with_capacity(term.len() * 2);
@@ -236,4 +262,18 @@ fn escape_regex(term: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_text;
+
+    #[test]
+    fn strips_vietnamese_diacritics() {
+        assert_eq!(normalize_text("không"), "khong");
+        assert_eq!(normalize_text("người"), "nguoi");
+        assert_eq!(normalize_text("Đà Nẵng"), "da nang");
+        assert_eq!(normalize_text("café"), "cafe");
+        assert_eq!(normalize_text("đường"), "duong");
+    }
 }

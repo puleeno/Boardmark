@@ -58,6 +58,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     };
 
     let width = match &app.active_modal {
+        ActiveModal::CardDetail(_) => Length::Fixed(960.0),
         ActiveModal::CardMenu(_)
         | ActiveModal::BookmarkMenu(_)
         | ActiveModal::NoteMenu(_) => Length::Fixed(360.0),
@@ -328,10 +329,18 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         .spacing(8),
     );
 
-    // Comments
-    let mut comments_col = column![field_label(i18n::tr(lang, "Comments"))].spacing(6);
-    for cmt in app.data.comments.iter().filter(|c| c.card_id == card.id) {
-        comments_col = comments_col.push(
+    // Comments (right pane, Trello-style activity column)
+    // Newest first: latest comment pins to the top, older ones flow downward.
+    let mut card_comments: Vec<_> = app
+        .data
+        .comments
+        .iter()
+        .filter(|c| c.card_id == card.id)
+        .collect();
+    card_comments.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    let mut comment_items = column![field_label(i18n::tr(lang, "Comments"))].spacing(6);
+    for cmt in card_comments {
+        comment_items = comment_items.push(
             container(
                 column![
                     row![
@@ -355,21 +364,19 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
             .style(theme::glass_card),
         );
     }
-    comments_col = comments_col.push(
-        row![
-            styled_input(
-                i18n::tr(lang, "Write a comment..."),
-                &app.new_comment_text,
-                Message::NewCommentTextChanged,
-            )
-            .on_submit(Message::AddComment),
-            button(text(i18n::tr(lang, "Send")).size(12).color(theme::accent_text()))
-                .style(theme::ghost_button)
-                .padding([9, 13])
-                .on_press(Message::AddComment),
-        ]
-        .spacing(8),
-    );
+    let comment_input = row![
+        styled_input(
+            i18n::tr(lang, "Write a comment..."),
+            &app.new_comment_text,
+            Message::NewCommentTextChanged,
+        )
+        .on_submit(Message::AddComment),
+        button(text(i18n::tr(lang, "Send")).size(12).color(theme::accent_text()))
+            .style(theme::ghost_button)
+            .padding([9, 13])
+            .on_press(Message::AddComment),
+    ]
+    .spacing(8);
 
     let footer = row![
         button(
@@ -403,8 +410,9 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     ]
     .spacing(10);
 
-    let body = column![
-        header,
+    // Trello-style two-pane layout: fields + checklist scroll on the left,
+    // comments/activity live in a fixed right column with its own scroll.
+    let left_pane = column![
         title_field,
         desc_field,
         due_assignee,
@@ -418,13 +426,33 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         ]
         .spacing(6),
         checklist_col,
-        comments_col,
-        footer,
     ]
     .spacing(16)
-    .padding(24);
+    .width(Length::Fill);
 
-    scrollable(body).style(theme::scrollable).into()
+    let comments_pane = column![
+        comment_input,
+        scrollable(comment_items)
+            .style(theme::scrollable)
+            .height(Length::Fixed(480.0)),
+    ]
+    .spacing(10)
+    .width(Length::Fixed(300.0));
+
+    let panes = row![
+        scrollable(left_pane)
+            .style(theme::scrollable)
+            .height(Length::Fixed(520.0)),
+        comments_pane,
+    ]
+    .spacing(24)
+    .align_y(Alignment::Start);
+
+    let body = column![header, panes, footer]
+        .spacing(16)
+        .padding(24);
+
+    body.into()
 }
 
 fn view_board_modal(app: &BoardmarkApp) -> Element<'_, Message> {

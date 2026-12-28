@@ -1,4 +1,5 @@
 mod app;
+mod avatar;
 mod icons;
 mod models;
 mod storage;

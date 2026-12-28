@@ -35,7 +35,6 @@ pub enum BookmarkFilterScope {
     Inbox,
     Archived,
     Collection(String),
-    Tag(String),
 }
 
 /// Boardmark dùng đúng 1 board duy nhất: giữ board đầu tiên (ưu tiên board
@@ -179,11 +178,6 @@ pub enum Message {
 
     // Kanban Filters
     FilterQueryChanged(String),
-    FilterProjectChanged(String),
-    FilterPriorityChanged(Option<CardPriority>),
-    FilterDueStatusChanged(DueStatusFilter),
-    ToggleShowArchived(bool),
-    ClearFilters,
 
     // Kanban Lists
     StartAddList,
@@ -236,7 +230,6 @@ pub enum Message {
     // Bookmarks
     BmScopeChanged(BookmarkFilterScope),
     BmSearchChanged(String),
-    BmViewModeChanged(BookmarkViewMode),
     BmSortModeChanged(BookmarkSortMode),
     BmUrlChanged(String),
     BmTitleChanged(String),
@@ -546,11 +539,6 @@ impl BoardmarkApp {
 
             // Filters
             Message::FilterQueryChanged(q) => self.filters.query = q,
-            Message::FilterProjectChanged(pid) => self.filters.project_id = pid,
-            Message::FilterPriorityChanged(p) => self.filters.priority = p,
-            Message::FilterDueStatusChanged(d) => self.filters.due_status = d,
-            Message::ToggleShowArchived(b) => self.filters.show_archived = b,
-            Message::ClearFilters => self.filters = CardFilters::default(),
 
             // Lists
             Message::StartAddList => {
@@ -938,7 +926,7 @@ impl BoardmarkApp {
             // Bookmarks
             Message::BmScopeChanged(scope) => self.bm_scope = scope,
             Message::BmSearchChanged(q) => self.bm_search = q,
-            Message::BmViewModeChanged(m) => self.bm_view_mode = m,
+            Message::BmScopeChanged(scope) => self.bm_scope = scope,
             Message::BmSortModeChanged(m) => self.bm_sort_mode = m,
             Message::BmUrlChanged(v) => {
                 self.bm_url_input = v;
@@ -1542,23 +1530,7 @@ impl BoardmarkApp {
         .on_press(Message::OpenModal(ActiveModal::CommandPalette));
 
         let user_name = self.current_user_name();
-        let initials = crate::models::kanban::get_initials(&user_name);
-        let avatar = container(text(initials).size(11).color(iced::Color::WHITE))
-            .width(Length::Fixed(30.0))
-            .height(Length::Fixed(30.0))
-            .style(|_t| container::Style {
-                background: Some(iced::Background::Color(theme::accent())),
-                border: iced::Border {
-                    radius: 999.0.into(),
-                    ..Default::default()
-                },
-                shadow: iced::Shadow {
-                    color: Color::from_rgba8(139, 124, 255, 0.35),
-                    offset: iced::Vector::new(0.0, 2.0),
-                    blur_radius: 8.0,
-                },
-                text_color: None,
-            });
+        let avatar = crate::avatar::avatar(&user_name, 30.0);
         let user_chip = container(
             row![avatar, text(user_name).size(13).color(theme::text_primary())]
                 .spacing(9)

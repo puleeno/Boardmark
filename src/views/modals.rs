@@ -12,6 +12,17 @@ fn field_label<'a>(label: &'a str) -> Element<'a, Message> {
     text(label).size(11).color(theme::text_muted()).into()
 }
 
+fn format_comment_time(ts: i64) -> String {
+    use chrono::{DateTime, Local, TimeZone};
+    match Local.timestamp_opt(ts, 0).single() {
+        Some(dt) => {
+            let dt: DateTime<Local> = dt;
+            dt.format("%H:%M %d/%m").to_string()
+        }
+        None => String::new(),
+    }
+}
+
 fn styled_input<'a>(
     placeholder: &'a str,
     value: &'a str,
@@ -284,11 +295,14 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
             container(
                 column![
                     row![
-                        container(text(" ").size(6))
-                            .width(Length::Fixed(7.0))
-                            .height(Length::Fixed(7.0))
-                            .style(theme::pill_badge(theme::accent(), theme::accent())),
-                        text(&cmt.author_name).size(11).color(theme::accent_text()),
+                        crate::avatar::avatar(&cmt.author_name, 22.0),
+                        column![
+                            text(&cmt.author_name).size(11).color(theme::accent_text()),
+                            text(format_comment_time(cmt.created_at))
+                                .size(10)
+                                .color(theme::text_muted()),
+                        ]
+                        .spacing(1),
                     ]
                     .spacing(7)
                     .align_y(Alignment::Center),

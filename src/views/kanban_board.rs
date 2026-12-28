@@ -5,7 +5,7 @@ use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{ActiveModal, BoardmarkApp, Message};
 use crate::models::kanban::{
-    find_label, format_short_date_vi, get_due_state, get_initials, BackgroundType, BoardCard,
+    find_label, format_short_date_vi, get_due_state, BackgroundType, BoardCard,
     CardPriority, DueState, ViewMode,
 };
 use crate::theme;
@@ -391,15 +391,7 @@ fn view_card_item<'a>(_app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a
     }
 
     if !card.assignee_name.is_empty() {
-        meta_row = meta_row.push(
-            container(
-                text(get_initials(&card.assignee_name))
-                    .size(10)
-                    .color(theme::accent_text()),
-            )
-            .padding([2, 7])
-            .style(theme::pill_badge(theme::accent_soft(), theme::accent_text())),
-        );
+        meta_row = meta_row.push(crate::avatar::avatar(&card.assignee_name, 20.0));
     }
 
     inner = inner.push(meta_row.wrap());

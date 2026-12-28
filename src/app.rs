@@ -1446,7 +1446,10 @@ impl BoardmarkApp {
                 return base.into();
             }
             let modal_overlay = views::modals::view(self);
-            return stack![base, modal_overlay].into();
+            return stack![base, modal_overlay]
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into();
         }
     }
 

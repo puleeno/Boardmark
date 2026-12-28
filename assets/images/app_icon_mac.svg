@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="washiBg" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7F4ED"/>
+      <stop offset="100%" stop-color="#EAE5DA"/>
+    </linearGradient>
+    <linearGradient id="mujiRed" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8F001E"/>
+      <stop offset="100%" stop-color="#6E0015"/>
+    </linearGradient>
+  </defs>
+
+  <!-- macOS squircle with proper ~10% outer transparent margin -->
+  <rect x="12" y="12" width="104" height="104" rx="23" fill="url(#washiBg)" stroke="#D8D1C5" stroke-width="1.5"/>
+
+  <!-- Subtle inner frame -->
+  <rect x="18" y="18" width="92" height="92" rx="17" fill="none" stroke="#E5DFD3" stroke-width="1"/>
+
+  <!-- Minimalist Kanban columns -->
+  <rect x="31" y="37" width="18" height="54" rx="4.5" fill="#DFD9CD"/>
+  <rect x="33.5" y="41.5" width="13" height="13" rx="2.5" fill="#2C2A29"/>
+  <rect x="33.5" y="58" width="13" height="9" rx="2.5" fill="#8C857B"/>
+
+  <rect x="55" y="37" width="18" height="40" rx="4.5" fill="#DFD9CD"/>
+  <rect x="57.5" y="41.5" width="13" height="16" rx="2.5" fill="#2C2A29"/>
+  <rect x="57.5" y="61" width="13" height="10" rx="2.5" fill="#B5AEA2"/>
+
+  <!-- Right column with integrated MUJI crimson bookmark ribbon -->
+  <rect x="79" y="37" width="18" height="47" rx="4.5" fill="#DFD9CD"/>
+  <path d="M81.5 29.5C81.5 28.1193 82.6193 27 84 27H92C93.3807 27 94.5 28.1193 94.5 29.5V59L88 54L81.5 59V29.5Z" fill="url(#mujiRed)"/>
+</svg>

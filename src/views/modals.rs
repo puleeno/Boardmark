@@ -4,7 +4,8 @@ use iced::{Alignment, Color, Element, Length};
 use crate::app::{ActiveModal, BoardmarkApp, Message};
 use crate::models::bookmark::{BookmarkContentType, COLLECTION_COLORS};
 use crate::models::kanban::{
-    BACKGROUND_PRESETS, BOARD_LABELS, COVER_COLOR_PRESETS, PROJECT_COLORS, CardPriority,
+    BACKGROUND_PRESETS, BOARD_LABELS, BackgroundType, COVER_COLOR_PRESETS, PROJECT_COLORS,
+    CardPriority,
 };
 use crate::theme;
 
@@ -384,6 +385,19 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
 }
 
 fn view_board_modal(app: &BoardmarkApp) -> Element<'_, Message> {
+    let is_preset = BACKGROUND_PRESETS
+        .iter()
+        .any(|(_, _, _, v, _)| *v == app.board_bg_value);
+    let custom_active = app.board_bg_type == BackgroundType::Image && !is_preset;
+    let custom_label = if custom_active {
+        std::path::Path::new(&app.board_bg_value)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "Ảnh tùy chỉnh".to_string())
+    } else {
+        "Ảnh tùy chỉnh…".to_string()
+    };
+
     let mut bg_row = row![].spacing(8);
     for &(_id, label, bg_type, bg_val, _) in BACKGROUND_PRESETS {
         let active = app.board_bg_value == bg_val;
@@ -394,6 +408,12 @@ fn view_board_modal(app: &BoardmarkApp) -> Element<'_, Message> {
                 .on_press(Message::BoardBgSelected(bg_type, bg_val.to_string())),
         );
     }
+    bg_row = bg_row.push(
+        button(text(custom_label).size(12))
+            .style(theme::chip(custom_active))
+            .padding([7, 12])
+            .on_press(Message::PickBoardBackground),
+    );
 
     let body = column![
         modal_header("Tùy chỉnh bảng"),

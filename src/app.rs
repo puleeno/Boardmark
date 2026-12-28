@@ -222,6 +222,8 @@ pub enum Message {
     BoardTitleChanged(String),
     BoardDescChanged(String),
     BoardBgSelected(BackgroundType, String),
+    PickBoardBackground,
+    BoardBackgroundFilePicked(Option<String>),
     SaveBoard,
 
     // Project Modal
@@ -886,6 +888,23 @@ impl BoardmarkApp {
                 self.board_bg_type = t;
                 self.board_bg_value = v;
             }
+            Message::PickBoardBackground => {
+                return Task::perform(
+                    async {
+                        rfd::AsyncFileDialog::new()
+                            .add_filter("Hình ảnh", &["png", "jpg", "jpeg", "webp", "gif"])
+                            .pick_file()
+                            .await
+                            .map(|f| f.path().to_string_lossy().to_string())
+                    },
+                    Message::BoardBackgroundFilePicked,
+                );
+            }
+            Message::BoardBackgroundFilePicked(Some(path)) => {
+                self.board_bg_type = BackgroundType::Image;
+                self.board_bg_value = path;
+            }
+            Message::BoardBackgroundFilePicked(None) => {}
             Message::SaveBoard => {
                 let title = self.board_title_input.trim().to_string();
                 if !title.is_empty() {

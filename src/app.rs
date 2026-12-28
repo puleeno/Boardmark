@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use chrono::{Datelike, Local, Utc};
 use iced::widget::{button, column, container, mouse_area, row, stack, text, text_editor};
 use iced::{Alignment, Element, Length, Point, Subscription, Task};
@@ -5,6 +7,7 @@ use iced::{Alignment, Element, Length, Point, Subscription, Task};
 use iced::Color;
 use uuid::Uuid;
 
+use crate::models::attachment::Attachment;
 use crate::models::bookmark::{
     extract_domain, normalize_tags, sanitize_http_url, Bookmark, BookmarkCollection,
     BookmarkContentType, BookmarkSortMode, COLLECTION_COLORS,
@@ -79,6 +82,9 @@ pub struct ContactInputs {
     pub color: String,
     pub group: String,
     pub favorite: bool,
+    pub attachments: Vec<Attachment>,
+    /// Token định danh phiên form — dùng cho AttachmentTarget::ContactForm.
+    pub form_token: String,
 }
 
 /// Field của form tài khoản — password/các câu trả lời/codes ở dạng
@@ -120,6 +126,9 @@ pub struct AccountInputs {
     pub backup_codes: String,
     pub login_code: String,
     pub notes: String,
+    pub attachments: Vec<Attachment>,
+    /// Token định danh phiên form — dùng cho AttachmentTarget::AccountForm.
+    pub form_token: String,
     pub type_id: String,
     pub favorite: bool,
 }
@@ -128,6 +137,42 @@ pub struct AccountInputs {
 pub struct AccountTypeInputs {
     pub name: String,
     pub color: String,
+}
+
+/// Đích đến của ảnh đính kèm: gắn vào card, note, hoặc form tài khoản.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AttachmentTarget {
+    Card(String),
+    Note(String),
+    /// Form token: id của account khi edit, uuid tạm khi tạo mới — tránh
+    /// upload xong lại gắn nhầm sang form khác nếu user đóng/mở modal nhanh.
+    AccountForm(String),
+    ContactForm(String),
+    BookmarkForm(String),
+}
+
+/// Upload đang chờ Catbox trả về.
+#[derive(Debug, Clone)]
+pub struct PendingUpload {
+    pub id: String,
+    pub target: AttachmentTarget,
+    pub file_name: String,
+}
+
+/// Trạng thái lightbox xem ảnh full-size: danh sách ảnh của entity hiện tại
+/// + index đang xem (next/prev xoay vòng trong danh sách này).
+#[derive(Debug, Clone)]
+pub struct LightboxState {
+    pub attachments: Vec<Attachment>,
+    pub index: usize,
+}
+
+/// Trạng thái cache ảnh thumbnail (download từ URL Catbox).
+#[derive(Debug, Clone)]
+pub enum AttachmentImageState {
+    Loading,
+    Ready(Vec<u8>),
+    Failed,
 }
 
 /// Điền form sửa tài khoản: giải mã các trường nhạy cảm bằng salt của build
@@ -153,6 +198,8 @@ fn account_inputs_from(a: &Account) -> AccountInputs {
             .join(", "),
         login_code: dec(&a.login_code),
         notes: a.notes.clone(),
+        attachments: a.attachments.clone(),
+        form_token: String::new(),
         type_id: a.type_id.clone(),
         favorite: a.favorite,
     }
@@ -277,6 +324,8 @@ pub struct BoardmarkApp {
     pub bm_collection_input: String,
     pub bm_type_input: BookmarkContentType,
     pub bm_error: Option<String>,
+    pub bm_attachments: Vec<Attachment>,
+    pub bm_form_token: String,
 
     // Collection Modal inputs
     pub col_name_input: String,
@@ -326,6 +375,11 @@ pub struct BoardmarkApp {
     /// Password đã giải mã của account đang reveal — giữ trong state để view
     /// borrow được (không leak plaintext vào element cục bộ).
     pub revealed_password: Option<String>,
+
+    // Attachments (Catbox uploads)
+    pub pending_uploads: Vec<PendingUpload>,
+    pub attachment_images: HashMap<String, AttachmentImageState>,
+    pub lightbox: Option<LightboxState>,
 
     // Full-text search index (rebuilt on every data change)
     pub search_engine: SearchEngine,
@@ -512,6 +566,21 @@ pub enum Message {
     SaveAccountType,
     DeleteAccountType(String),
     OpenExternalUrl(String),
+
+    // Attachments (Catbox image uploads)
+    PickAttachments(AttachmentTarget),
+    AttachmentsPicked(AttachmentTarget, Vec<crate::attachments::PickedFile>),
+    AttachmentUploaded(AttachmentTarget, String, Result<Attachment, String>),
+    DeleteAttachment(AttachmentTarget, String),
+    AttachmentImageLoaded(String, Result<Vec<u8>, String>),
+
+    // Lightbox xem ảnh full-size
+    OpenAttachmentViewer(Vec<Attachment>, usize),
+    AttachmentViewerPrev,
+    AttachmentViewerNext,
+    CloseAttachmentViewer,
+    /// No-op để chặn click xuyên qua ảnh xuống backdrop đóng lightbox.
+    AttachmentViewerInteract,
 }
 
 impl BoardmarkApp {
@@ -572,6 +641,8 @@ impl BoardmarkApp {
             bm_collection_input: String::new(),
             bm_type_input: BookmarkContentType::Link,
             bm_error: None,
+            bm_attachments: Vec::new(),
+            bm_form_token: String::new(),
 
             col_name_input: String::new(),
             col_color_input: COLLECTION_COLORS[0].to_string(),
@@ -617,6 +688,10 @@ impl BoardmarkApp {
             },
             revealed_account: None,
             revealed_password: None,
+
+            pending_uploads: Vec::new(),
+            attachment_images: HashMap::new(),
+            lightbox: None,
 
             search_engine: SearchEngine::new(),
         };
@@ -692,6 +767,129 @@ impl BoardmarkApp {
             .as_ref()
             .map(|u| u.display_name.clone())
             .unwrap_or_else(|| i18n::tr(self.lang(), "You"))
+    }
+
+    /// Thêm attachment vào đúng entity/form tương ứng với `target`.
+    fn add_attachment_to_target(&mut self, target: &AttachmentTarget, att: Attachment) {
+        match target {
+            AttachmentTarget::Card(id) => {
+                if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == id) {
+                    card.attachments.push(att);
+                    card.updated_at = Utc::now().timestamp();
+                    self.save();
+                }
+            }
+            AttachmentTarget::Note(id) => {
+                if let Some(note) = self.data.notes.iter_mut().find(|n| &n.id == id) {
+                    note.attachments.push(att);
+                    note.updated_at = Utc::now().timestamp();
+                    self.save();
+                }
+            }
+            AttachmentTarget::AccountForm(token) => {
+                // Form tài khoản chỉ lưu khi bấm Save — attachments nằm trong inputs.
+                // Bỏ qua nếu user đã đóng/mở form khác trong lúc upload.
+                if self.account_inputs.form_token == *token {
+                    self.account_inputs.attachments.push(att);
+                }
+            }
+            AttachmentTarget::ContactForm(token) => {
+                if self.contact_inputs.form_token == *token {
+                    self.contact_inputs.attachments.push(att);
+                }
+            }
+            AttachmentTarget::BookmarkForm(token) => {
+                if self.bm_form_token == *token {
+                    self.bm_attachments.push(att);
+                }
+            }
+        }
+    }
+
+    /// Xóa attachment khỏi entity/form tương ứng với `target`.
+    fn remove_attachment_from_target(&mut self, target: &AttachmentTarget, att_id: &str) {
+        match target {
+            AttachmentTarget::Card(id) => {
+                if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == id) {
+                    card.attachments.retain(|a| a.id != att_id);
+                    card.updated_at = Utc::now().timestamp();
+                    self.save();
+                }
+            }
+            AttachmentTarget::Note(id) => {
+                if let Some(note) = self.data.notes.iter_mut().find(|n| &n.id == id) {
+                    note.attachments.retain(|a| a.id != att_id);
+                    note.updated_at = Utc::now().timestamp();
+                    self.save();
+                }
+            }
+            AttachmentTarget::AccountForm(token) => {
+                if self.account_inputs.form_token == *token {
+                    self.account_inputs
+                        .attachments
+                        .retain(|a| a.id != att_id);
+                }
+            }
+            AttachmentTarget::ContactForm(token) => {
+                if self.contact_inputs.form_token == *token {
+                    self.contact_inputs
+                        .attachments
+                        .retain(|a| a.id != att_id);
+                }
+            }
+            AttachmentTarget::BookmarkForm(token) => {
+                if self.bm_form_token == *token {
+                    self.bm_attachments.retain(|a| a.id != att_id);
+                }
+            }
+        }
+    }
+
+    /// Đảm bảo mọi URL attachment đều có trong cache ảnh; tải những cái còn thiếu.
+    /// Gọi ở cuối `update` để không bỏ sót attachment mới sync về.
+    fn ensure_attachment_images_loaded(&mut self) -> Task<Message> {
+        let mut urls: Vec<String> = Vec::new();
+        for card in &self.data.cards {
+            urls.extend(card.attachments.iter().map(|a| a.url.clone()));
+        }
+        for note in &self.data.notes {
+            urls.extend(note.attachments.iter().map(|a| a.url.clone()));
+        }
+        for account in &self.data.accounts {
+            urls.extend(account.attachments.iter().map(|a| a.url.clone()));
+        }
+        for contact in &self.data.contacts {
+            urls.extend(contact.attachments.iter().map(|a| a.url.clone()));
+        }
+        for bm in &self.data.bookmarks {
+            urls.extend(bm.attachments.iter().map(|a| a.url.clone()));
+        }
+        for att in &self.account_inputs.attachments {
+            urls.push(att.url.clone());
+        }
+        for att in &self.contact_inputs.attachments {
+            urls.push(att.url.clone());
+        }
+        for att in &self.bm_attachments {
+            urls.push(att.url.clone());
+        }
+        urls.sort();
+        urls.dedup();
+
+        let mut tasks = Vec::new();
+        for url in urls {
+            if self.attachment_images.contains_key(&url) {
+                continue;
+            }
+            self.attachment_images
+                .insert(url.clone(), AttachmentImageState::Loading);
+            let u = url.clone();
+            tasks.push(Task::perform(
+                crate::attachments::download_image(u.clone()),
+                move |res| Message::AttachmentImageLoaded(u.clone(), res),
+            ));
+        }
+        Task::batch(tasks)
     }
 
     pub fn lang(&self) -> Lang {
@@ -981,6 +1179,8 @@ impl BoardmarkApp {
                             self.bm_tags_input = bm.tags.join(", ");
                             self.bm_collection_input = bm.collection_id.clone();
                             self.bm_type_input = bm.content_type;
+                            self.bm_attachments = bm.attachments.clone();
+                            self.bm_form_token = id.clone();
                             self.bm_error = None;
                         }
                     }
@@ -994,6 +1194,8 @@ impl BoardmarkApp {
                             _ => String::new(),
                         };
                         self.bm_type_input = BookmarkContentType::Link;
+                        self.bm_attachments.clear();
+                        self.bm_form_token = Uuid::new_v4().to_string();
                         self.bm_error = None;
                     }
                     ActiveModal::CollectionForm(Some(id)) => {
@@ -1047,6 +1249,8 @@ impl BoardmarkApp {
                                 color: c.color.clone(),
                                 group: c.group.clone(),
                                 favorite: c.favorite,
+                                attachments: c.attachments.clone(),
+                                form_token: id.clone(),
                             };
                         }
                     }
@@ -1054,12 +1258,14 @@ impl BoardmarkApp {
                         self.contact_inputs = ContactInputs {
                             color: CONTACT_COLORS[0].to_string(),
                             group: "other".to_string(),
+                            form_token: Uuid::new_v4().to_string(),
                             ..Default::default()
                         };
                     }
                     ActiveModal::AccountForm(Some(id)) => {
                         if let Some(a) = self.data.accounts.iter().find(|a| &a.id == id) {
                             self.account_inputs = account_inputs_from(a);
+                            self.account_inputs.form_token = id.clone();
                         }
                     }
                     ActiveModal::AccountForm(None) => {
@@ -1070,6 +1276,7 @@ impl BoardmarkApp {
                                 .first()
                                 .map(|t| t.id.clone())
                                 .unwrap_or_default(),
+                            form_token: Uuid::new_v4().to_string(),
                             ..Default::default()
                         };
                     }
@@ -1231,6 +1438,7 @@ impl BoardmarkApp {
                         checklist_total: 0,
                         checklist_done: 0,
                         comment_count: 0,
+                        attachments: vec![],
                         archived: false,
                         created_at: now,
                         updated_at: now,
@@ -1597,6 +1805,7 @@ impl BoardmarkApp {
                                 bm.content_type = self.bm_type_input;
                                 bm.tags = tags;
                                 bm.cover_color = self.bm_type_input.color_hex().to_string();
+                                bm.attachments = self.bm_attachments.clone();
                                 bm.updated_at = now;
                             }
                         }
@@ -1615,6 +1824,7 @@ impl BoardmarkApp {
                                     tags,
                                     cover_color: self.bm_type_input.color_hex().to_string(),
                                     favorite: false,
+                                    attachments: self.bm_attachments.clone(),
                                     archived: false,
                                     created_at: now,
                                     updated_at: now,
@@ -1853,6 +2063,20 @@ impl BoardmarkApp {
             Message::KeyPress(key, modifiers) => {
                 use iced::keyboard::key::Named;
                 use iced::keyboard::Key;
+                // Lightbox đang mở: Esc/←/→ điều khiển viewer, nuốt mọi phím khác.
+                if self.lightbox.is_some() {
+                    match key {
+                        Key::Named(Named::Escape) => self.lightbox = None,
+                        Key::Named(Named::ArrowLeft) => {
+                            return self.update(Message::AttachmentViewerPrev)
+                        }
+                        Key::Named(Named::ArrowRight) => {
+                            return self.update(Message::AttachmentViewerNext)
+                        }
+                        _ => {}
+                    }
+                    return Task::none();
+                }
                 match key {
                     Key::Named(Named::Escape) => {
                         if self.active_modal != ActiveModal::None {
@@ -2044,6 +2268,7 @@ impl BoardmarkApp {
                         title: i18n::tr(self.lang(), "New note title"),
                         content: String::new(),
                         checklist: vec![],
+                        attachments: vec![],
                         color: "#1D63D8".to_string(),
                         pinned: false,
                         archived: false,
@@ -2202,6 +2427,7 @@ impl BoardmarkApp {
                                 c.color = i.color.clone();
                                 c.group = trimmed(&i.group);
                                 c.favorite = i.favorite;
+                                c.attachments = i.attachments.clone();
                                 c.updated_at = now;
                             }
                         }
@@ -2223,6 +2449,7 @@ impl BoardmarkApp {
                                 color: i.color.clone(),
                                 group: trimmed(&i.group),
                                 favorite: i.favorite,
+                                attachments: i.attachments.clone(),
                                 archived: false,
                                 created_at: now,
                                 updated_at: now,
@@ -2330,6 +2557,7 @@ impl BoardmarkApp {
                                 a.backup_codes = backup_blob.clone();
                                 a.login_code = fields.4.clone();
                                 a.notes = trimmed(&i.notes);
+                                a.attachments = i.attachments.clone();
                                 a.type_id = trimmed(&i.type_id);
                                 a.favorite = i.favorite;
                                 a.updated_at = now;
@@ -2354,6 +2582,7 @@ impl BoardmarkApp {
                                 backup_codes: backup_blob,
                                 login_code: fields.4,
                                 notes: trimmed(&i.notes),
+                                attachments: i.attachments.clone(),
                                 type_id: trimmed(&i.type_id),
                                 favorite: i.favorite,
                                 archived: false,
@@ -2466,7 +2695,101 @@ impl BoardmarkApp {
             Message::OpenExternalUrl(url) => {
                 let _ = open::that(url);
             }
+
+            // Attachments (Catbox uploads)
+            Message::PickAttachments(target) => {
+                return Task::perform(
+                    crate::attachments::pick_image_files(),
+                    move |files| {
+                        let t = target.clone();
+                        Message::AttachmentsPicked(t, files)
+                    },
+                );
+            }
+            Message::AttachmentsPicked(target, files) => {
+                if files.is_empty() {
+                    return Task::none();
+                }
+                let owner_id = self.current_uid();
+                let mut tasks = Vec::new();
+                for file in files {
+                    let upload_id = Uuid::new_v4().to_string();
+                    self.pending_uploads.push(PendingUpload {
+                        id: upload_id.clone(),
+                        target: target.clone(),
+                        file_name: file.file_name.clone(),
+                    });
+                    let t = target.clone();
+                    let oid = owner_id.clone();
+                    let uid = upload_id.clone();
+                    tasks.push(Task::perform(
+                        crate::attachments::upload_to_catbox(oid, file),
+                        move |res| Message::AttachmentUploaded(t.clone(), uid.clone(), res),
+                    ));
+                }
+                return Task::batch(tasks);
+            }
+            Message::AttachmentUploaded(target, upload_id, result) => {
+                self.pending_uploads.retain(|p| p.id != upload_id);
+                match result {
+                    Ok(att) => {
+                        self.add_attachment_to_target(&target, att);
+                    }
+                    Err(e) => {
+                        self.sync_status = Some(SyncStatus {
+                            kind: SyncKind::Danger,
+                            text: i18n::trf(
+                                self.lang(),
+                                "Upload failed: {0}",
+                                &[&e],
+                            ),
+                        });
+                    }
+                }
+            }
+            Message::DeleteAttachment(target, att_id) => {
+                self.remove_attachment_from_target(&target, &att_id);
+            }
+            Message::AttachmentImageLoaded(url, result) => {
+                match result {
+                    Ok(bytes) => {
+                        self.attachment_images
+                            .insert(url, AttachmentImageState::Ready(bytes));
+                    }
+                    Err(_) => {
+                        self.attachment_images
+                            .insert(url, AttachmentImageState::Failed);
+                    }
+                }
+            }
+            Message::OpenAttachmentViewer(atts, idx) => {
+                if !atts.is_empty() {
+                    self.lightbox = Some(LightboxState {
+                        index: idx.min(atts.len() - 1),
+                        attachments: atts,
+                    });
+                }
+            }
+            Message::AttachmentViewerPrev => {
+                if let Some(lb) = &mut self.lightbox {
+                    let n = lb.attachments.len();
+                    if n > 0 {
+                        lb.index = (lb.index + n - 1) % n;
+                    }
+                }
+            }
+            Message::AttachmentViewerNext => {
+                if let Some(lb) = &mut self.lightbox {
+                    let n = lb.attachments.len();
+                    if n > 0 {
+                        lb.index = (lb.index + 1) % n;
+                    }
+                }
+            }
+            Message::CloseAttachmentViewer => self.lightbox = None,
+            Message::AttachmentViewerInteract => {}
         }
+        let mut tasks = Vec::new();
         if self.pending_save {
             self.pending_save = false;
             self.sync_busy = true;
@@ -2474,12 +2797,14 @@ impl BoardmarkApp {
                 kind: SyncKind::Warning,
                 text: i18n::tr(self.lang(), "Saving changes…"),
             });
-            return Task::perform(
-                storage::save_to_turso(self.data.clone()),
+            let data = self.data.clone();
+            tasks.push(Task::perform(
+                storage::save_to_turso(data),
                 Message::TursoSaved,
-            );
+            ));
         }
-        Task::none()
+        tasks.push(self.ensure_attachment_images_loaded());
+        Task::batch(tasks)
     }
 
     pub fn filtered_cards(&self) -> Vec<&BoardCard> {
@@ -2576,14 +2901,21 @@ impl BoardmarkApp {
             .height(Length::Fill)
             .style(theme::app_background);
 
-            if matches!(self.active_modal, ActiveModal::None) {
-                return base.into();
+            let mut el: Element<'_, Message> = base.into();
+            if !matches!(self.active_modal, ActiveModal::None) {
+                el = stack![el, views::modals::view(self)]
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .into();
             }
-            let modal_overlay = views::modals::view(self);
-            return stack![base, modal_overlay]
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .into();
+            // Lightbox luôn nổi trên cùng — kể cả khi đang mở modal card/note.
+            if self.lightbox.is_some() {
+                el = stack![el, views::lightbox::view(self)]
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .into();
+            }
+            return el;
         }
     }
 

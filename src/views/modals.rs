@@ -2,7 +2,7 @@ use iced::widget::{button, column, container, row, scrollable, text, text_input}
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{
-    AccountField, ActiveModal, BoardmarkApp, ContactField, Message,
+    AccountField, ActiveModal, AttachmentTarget, BoardmarkApp, ContactField, Message,
 };
 use crate::i18n::{self, Lang};
 use crate::models::bookmark::{BookmarkContentType, COLLECTION_COLORS};
@@ -421,6 +421,13 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     ]
     .spacing(10);
 
+    // Attachments (upload Catbox)
+    let attachments_el = crate::views::attachments::view(
+        app,
+        &AttachmentTarget::Card(card_id.to_string()),
+        &card.attachments,
+    );
+
     // Trello-style two-pane layout: fields + checklist scroll on the left,
     // comments/activity live in a fixed right column with its own scroll.
     let left_pane = column![
@@ -437,6 +444,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         ]
         .spacing(6),
         checklist_col,
+        attachments_el,
     ]
     .spacing(16)
     .width(Length::Fill);
@@ -607,6 +615,11 @@ fn view_account_form<'a>(
         ]
         .spacing(10),
         af("Notes", "Extra notes...", &i.notes, AccountField::Notes),
+        crate::views::attachments::view(
+            app,
+            &AttachmentTarget::AccountForm(i.form_token.clone()),
+            &i.attachments,
+        ),
         column![field_label(i18n::tr(lang, "Type")), type_row.wrap()].spacing(8),
         favorite_btn,
     ]
@@ -941,6 +954,11 @@ fn view_bookmark_modal<'a>(app: &'a BoardmarkApp, bm_id: Option<&'a str>) -> Ele
         ),
         column![field_label(i18n::tr(lang, "Content type")), type_row.wrap()].spacing(6),
         column![field_label(i18n::tr(lang, "Collection")), col_row.wrap()].spacing(6),
+        crate::views::attachments::view(
+            app,
+            &AttachmentTarget::BookmarkForm(app.bm_form_token.clone()),
+            &app.bm_attachments,
+        ),
     ]
     .spacing(14);
 
@@ -1470,6 +1488,11 @@ fn view_contact_form<'a>(app: &'a BoardmarkApp, contact_id: Option<&'a str>) -> 
         column![field_label(i18n::tr(lang, "Group")), group_row.wrap()].spacing(8),
         favorite_btn,
         column![field_label(i18n::tr(lang, "Color")), color_row.wrap()].spacing(8),
+        crate::views::attachments::view(
+            app,
+            &AttachmentTarget::ContactForm(i.form_token.clone()),
+            &i.attachments,
+        ),
         footer,
     ]
     .spacing(14)

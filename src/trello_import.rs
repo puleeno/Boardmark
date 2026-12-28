@@ -147,6 +147,7 @@ pub fn parse_trello_json(
             checklist_total: 0,
             checklist_done: 0,
             comment_count: 0,
+            attachments: vec![],
             archived: false,
             created_at: now,
             updated_at: now,

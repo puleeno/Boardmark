@@ -402,6 +402,17 @@ fn vi(key: &str) -> Option<&'static str> {
             "URL không hợp lệ (ví dụ: https://iced.rs)"
         }
 
+        // ---- Attachments ----
+        "Attachments" => "Tệp đính kèm",
+        "Attach image" => "Đính kèm ảnh",
+        "No attachments yet." => "Chưa có tệp đính kèm nào.",
+        "Uploading…" => "Đang tải lên…",
+        "Upload failed: {0}" => "Tải lên thất bại: {0}",
+        "Loading…" => "Đang tải…",
+        "Preview unavailable" => "Không xem trước được",
+        "Open original" => "Mở ảnh gốc",
+        "{0} attachments" => "{0} tệp đính kèm",
+
         _ => return None,
     })
 }

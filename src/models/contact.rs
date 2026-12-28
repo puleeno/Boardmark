@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::attachment::Attachment;
+
 /// Một liên hệ trong danh bạ, lưu tất cả phương thức liên lạc.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Contact {
@@ -21,6 +23,9 @@ pub struct Contact {
     pub group: String,
     #[serde(default)]
     pub favorite: bool,
+    /// Ảnh/file đính kèm (upload Catbox).
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
     pub archived: bool,
     pub created_at: i64,
     pub updated_at: i64,

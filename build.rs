@@ -19,6 +19,7 @@ fn main() {
                 if k == "TURSO_DATABASE_URL"
                     || k == "TURSO_AUTH_TOKEN"
                     || k == "BOARDMARK_SECRET_SALT"
+                    || k == "BOARDMARK_CATBOX_USERHASH"
                 {
                     println!("cargo:rustc-env={}={}", k, v);
                 }

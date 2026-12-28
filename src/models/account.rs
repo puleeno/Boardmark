@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::attachment::Attachment;
+
 /// Loại tài khoản do người dùng tự quản lý (cá nhân, công việc, ngân hàng...).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AccountType {
@@ -56,6 +58,9 @@ pub struct Account {
     pub login_code: String,
     #[serde(default)]
     pub notes: String,
+    /// Ảnh/file đính kèm (upload Catbox).
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
     /// id của AccountType; rỗng = chưa phân loại.
     #[serde(default)]
     pub type_id: String,

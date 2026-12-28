@@ -1,6 +1,8 @@
 use chrono::Local;
 use serde::{Deserialize, Serialize};
 
+use super::attachment::Attachment;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BackgroundType {
@@ -132,6 +134,8 @@ pub struct BoardCard {
     pub checklist_total: usize,
     pub checklist_done: usize,
     pub comment_count: usize,
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
     pub archived: bool,
     pub created_at: i64,
     pub updated_at: i64,

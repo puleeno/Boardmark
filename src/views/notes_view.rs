@@ -3,7 +3,7 @@ use iced::widget::{
 };
 use iced::{Alignment, Color, Element, Length};
 
-use crate::app::{ActiveModal, BoardmarkApp, Message};
+use crate::app::{ActiveModal, AttachmentTarget, BoardmarkApp, Message};
 use crate::i18n::{self, Lang};
 use crate::theme;
 
@@ -169,10 +169,22 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             ]
             .spacing(8);
 
+            let attachments_el = crate::views::attachments::view(
+                app,
+                &AttachmentTarget::Note(note.id.clone()),
+                &note.attachments,
+            );
+
             container(
-                column![top_actions, meta_line, editor, checklist_block]
-                    .spacing(14)
-                    .padding(22),
+                column![
+                    top_actions,
+                    meta_line,
+                    editor,
+                    checklist_block,
+                    attachments_el,
+                ]
+                .spacing(14)
+                .padding(22),
             )
             .width(Length::Fill)
             .height(Length::Fill)

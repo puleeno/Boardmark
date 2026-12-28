@@ -260,3 +260,48 @@ pub fn pin(size: f32, color: Color) -> Svg<'static> {
         color,
     )
 }
+
+/// Image / attachment icon (Lucide image).
+pub fn image(size: f32, color: Color) -> Svg<'static> {
+    make_svg(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>"#,
+        size,
+        color,
+    )
+}
+
+/// Paperclip / attach icon (Lucide paperclip).
+pub fn paperclip(size: f32, color: Color) -> Svg<'static> {
+    make_svg(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>"#,
+        size,
+        color,
+    )
+}
+
+/// Chevron-left icon (Lucide chevron-left) — lightbox prev.
+pub fn chevron_left(size: f32, color: Color) -> Svg<'static> {
+    make_svg(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>"#,
+        size,
+        color,
+    )
+}
+
+/// Chevron-right icon (Lucide chevron-right) — lightbox next.
+pub fn chevron_right(size: f32, color: Color) -> Svg<'static> {
+    make_svg(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>"#,
+        size,
+        color,
+    )
+}
+
+/// Upload / cloud-upload icon (Lucide upload).
+pub fn upload(size: f32, color: Color) -> Svg<'static> {
+    make_svg(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>"#,
+        size,
+        color,
+    )
+}

@@ -178,6 +178,22 @@ fn account_card<'a>(app: &'a BoardmarkApp, account: &'a Account) -> Element<'a, 
     if let Some(l) = info_line(crate::icons::note(11.0, theme::text_muted()), &account.password_hint) {
         info = info.push(l);
     }
+    if !account.attachments.is_empty() {
+        info = info.push(
+            row![
+                crate::icons::paperclip(11.0, theme::text_muted()),
+                text(i18n::trf(
+                    lang,
+                    "{0} attachments",
+                    &[&account.attachments.len().to_string()],
+                ))
+                .size(10)
+                .color(theme::text_muted()),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
+        );
+    }
     if !account.sec_q1.is_empty() || !account.sec_q2.is_empty() || !account.sec_q3.is_empty() {
         let n = [account.sec_q1.is_empty(), account.sec_q2.is_empty(), account.sec_q3.is_empty()]
             .iter()

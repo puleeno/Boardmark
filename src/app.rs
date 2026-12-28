@@ -26,6 +26,7 @@ pub enum ActiveModal {
     BookmarkForm(Option<String>),  // None = create, Some(id) = edit
     CollectionForm(Option<String>),
     ProjectForm(Option<String>),
+    ArchivedCards,
     CommandPalette,
     TrelloImport,
 }
@@ -745,7 +746,9 @@ impl BoardmarkApp {
                 self.data.cards.retain(|c| c.id != card_id);
                 self.data.checklists.retain(|i| i.card_id != card_id);
                 self.data.comments.retain(|c| c.card_id != card_id);
-                self.active_modal = ActiveModal::None;
+                if matches!(self.active_modal, ActiveModal::CardDetail(_)) {
+                    self.active_modal = ActiveModal::None;
+                }
                 self.save();
             }
             Message::ArchiveCard(card_id) => {
@@ -753,7 +756,9 @@ impl BoardmarkApp {
                     card.archived = !card.archived;
                     card.updated_at = Utc::now().timestamp();
                 }
-                self.active_modal = ActiveModal::None;
+                if matches!(self.active_modal, ActiveModal::CardDetail(_)) {
+                    self.active_modal = ActiveModal::None;
+                }
                 self.save();
             }
 

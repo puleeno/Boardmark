@@ -46,6 +46,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         ActiveModal::BookmarkForm(bm_id) => view_bookmark_modal(app, bm_id.as_deref()),
         ActiveModal::CollectionForm(col_id) => view_collection_modal(app, col_id.as_deref()),
         ActiveModal::ProjectForm(proj_id) => view_project_modal(app, proj_id.as_deref()),
+        ActiveModal::ArchivedCards => view_archived_modal(app),
         ActiveModal::CommandPalette => view_command_palette(app),
         ActiveModal::TrelloImport => view_trello_import_modal(app),
     };
@@ -782,6 +783,92 @@ fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> El
         .spacing(6),
         column![field_label(i18n::tr(lang, "Color")), color_row.wrap()].spacing(8),
         footer,
+    ]
+    .spacing(16)
+    .padding(24)
+    .into()
+}
+
+fn view_archived_modal(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
+    let mut cards: Vec<_> = app
+        .data
+        .cards
+        .iter()
+        .filter(|c| c.archived && c.board_id == app.active_board_id)
+        .collect();
+    cards.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    let is_empty = cards.is_empty();
+
+    let list_name = |list_id: &str| -> String {
+        app.data
+            .lists
+            .iter()
+            .find(|l| l.id == list_id)
+            .map(|l| l.title.clone())
+            .unwrap_or_default()
+    };
+
+    let mut list_col = column![].spacing(8);
+    for card in cards {
+        list_col = list_col.push(
+            container(
+                row![
+                    column![
+                        text(&card.title).size(13).color(theme::text_primary()),
+                        text(list_name(&card.list_id))
+                            .size(11)
+                            .color(theme::text_muted()),
+                    ]
+                    .spacing(2)
+                    .width(Length::Fill),
+                    button(
+                        text(i18n::tr(lang, "Restore"))
+                            .size(12)
+                            .color(theme::accent_text()),
+                    )
+                    .style(theme::ghost_button)
+                    .padding([7, 12])
+                    .on_press(Message::ArchiveCard(card.id.clone())),
+                    button(crate::icons::trash(13.0, theme::danger()))
+                        .style(theme::ghost_button)
+                        .padding(8)
+                        .on_press(Message::DeleteCard(card.id.clone())),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .padding([10, 12])
+                .width(Length::Fill),
+            )
+            .style(theme::glass_card),
+        );
+    }
+
+    let body: Element<'_, Message> = if is_empty {
+        container(
+            column![
+                crate::icons::archive(28.0, theme::text_muted()),
+                text(i18n::tr(lang, "No archived cards."))
+                    .size(14)
+                    .color(theme::text_secondary()),
+            ]
+            .spacing(10)
+            .align_x(Alignment::Center),
+        )
+        .padding(40)
+        .width(Length::Fill)
+        .style(theme::empty_state)
+        .into()
+    } else {
+        scrollable(list_col)
+            .style(theme::scrollable)
+            .height(Length::Fixed(380.0))
+            .into()
+    };
+
+    column![
+        modal_header(lang, i18n::tr(lang, "Archived cards")),
+        body,
     ]
     .spacing(16)
     .padding(24)

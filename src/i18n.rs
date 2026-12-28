@@ -227,6 +227,8 @@ fn vi(key: &str) -> Option<&'static str> {
         "Write a comment..." => "Viết bình luận...",
         "Send" => "Gửi",
         "Delete card" => "Xóa thẻ",
+        "Archived cards" => "Thẻ đã lưu trữ",
+        "No archived cards." => "Chưa có thẻ nào được lưu trữ.",
 
         // ---- Board settings modal ----
         "Board settings" => "Tùy chỉnh bảng",

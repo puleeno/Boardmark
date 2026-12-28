@@ -55,6 +55,26 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     ]
     .spacing(8);
 
+    let archived_count = app
+        .data
+        .cards
+        .iter()
+        .filter(|c| c.archived && c.board_id == app.active_board_id)
+        .count();
+    let archive_btn = button(
+        row![
+            crate::icons::archive(14.0, theme::text_secondary()),
+            text(format!("{} ({})", i18n::tr(lang, "Archived"), archived_count))
+                .size(12)
+                .color(theme::text_secondary()),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    )
+    .style(theme::ghost_button)
+    .padding([7, 12])
+    .on_press(Message::OpenModal(ActiveModal::ArchivedCards));
+
     let settings_btn = button(
         row![
             crate::icons::settings(14.0, theme::text_secondary()),
@@ -78,6 +98,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         iced::widget::horizontal_space(),
         search,
         view_toggle,
+        archive_btn,
         settings_btn,
     ]
     .spacing(12)
@@ -394,22 +415,33 @@ fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a,
 
     if card.checklist_total > 0 {
         let done = card.checklist_done == card.checklist_total;
+        let meta_color = if done {
+            theme::success()
+        } else {
+            theme::text_muted()
+        };
         meta_row = meta_row.push(
-            text(format!("☑ {}/{}", card.checklist_done, card.checklist_total))
-                .size(11)
-                .color(if done {
-                    theme::success()
-                } else {
-                    theme::text_muted()
-                }),
+            row![
+                crate::icons::checklist(13.0, meta_color),
+                text(format!("{}/{}", card.checklist_done, card.checklist_total))
+                    .size(11)
+                    .color(meta_color),
+            ]
+            .spacing(3)
+            .align_y(Alignment::Center),
         );
     }
 
     if card.comment_count > 0 {
         meta_row = meta_row.push(
-            text(format!("💬 {}", card.comment_count))
-                .size(11)
-                .color(theme::text_muted()),
+            row![
+                crate::icons::message(13.0, theme::text_muted()),
+                text(card.comment_count.to_string())
+                    .size(11)
+                    .color(theme::text_muted()),
+            ]
+            .spacing(3)
+            .align_y(Alignment::Center),
         );
     }
 

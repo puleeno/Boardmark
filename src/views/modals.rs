@@ -2,13 +2,14 @@ use iced::widget::{button, column, container, row, scrollable, text, text_input}
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{
-    AccountField, ActiveModal, AttachmentTarget, BoardmarkApp, ContactField, Message,
+    AccountField, ActiveModal, AttachmentTarget, BoardmarkApp, CardDetailDropdown, ContactField,
+    Message,
 };
 use crate::i18n::{self, Lang};
 use crate::models::bookmark::{BookmarkContentType, COLLECTION_COLORS};
 use crate::models::contact::{CONTACT_COLORS, CONTACT_GROUPS};
 use crate::models::kanban::{
-    BACKGROUND_PRESETS, BOARD_LABELS, BackgroundType, PROJECT_COLORS, CardPriority,
+    BACKGROUND_PRESETS, BOARD_LABELS, BackgroundType, BoardCard, PROJECT_COLORS, CardPriority,
 };
 use crate::theme;
 
@@ -57,6 +58,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             view_account_type_form(app, type_id.as_deref())
         }
         ActiveModal::CardMenu(card_id) => view_card_menu(app, card_id),
+        ActiveModal::MoveCard(card_id) => view_move_card_modal(app, card_id),
         ActiveModal::BookmarkMenu(bm_id) => view_bookmark_menu(app, bm_id),
         ActiveModal::NoteMenu(note_id) => view_note_menu(app, note_id),
         ActiveModal::CommandPalette => view_command_palette(app),
@@ -72,6 +74,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         ActiveModal::CardMenu(_)
         | ActiveModal::BookmarkMenu(_)
         | ActiveModal::NoteMenu(_) => Length::Fixed(360.0),
+        ActiveModal::MoveCard(_) => Length::Fixed(400.0),
         _ => Length::Fixed(660.0),
     };
 
@@ -121,6 +124,62 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         .into();
     };
 
+    // Dropdown Project / Priority trên header card detail.
+    let current_project = app
+        .data
+        .projects
+        .iter()
+        .find(|p| p.id == card.project_id);
+    let has_project = current_project.is_some();
+    let proj_label = current_project
+        .map(|p| p.name.clone())
+        .unwrap_or_else(|| i18n::tr(lang, "Project"));
+    let proj_color = current_project
+        .map(|p| theme::hex_to_color(&p.color))
+        .unwrap_or_else(theme::text_muted);
+    let project_dd_btn = button(
+        row![
+            container(text(" ").size(6))
+                .width(Length::Fixed(9.0))
+                .height(Length::Fixed(9.0))
+                .style(theme::pill_badge(proj_color, proj_color)),
+            text(proj_label).size(12).color(if has_project {
+                theme::text_primary()
+            } else {
+                theme::text_muted()
+            }),
+            crate::icons::chevron_down(12.0, theme::text_muted()),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    )
+    .style(theme::chip(
+        app.card_dd_open == Some(CardDetailDropdown::Project),
+    ))
+    .padding([7, 12])
+    .on_press(Message::ToggleCardDropdown(CardDetailDropdown::Project));
+
+    let pri_color = theme::hex_to_color(card.priority.color_hex());
+    let priority_dd_btn = button(
+        row![
+            container(text(" ").size(6))
+                .width(Length::Fixed(9.0))
+                .height(Length::Fixed(9.0))
+                .style(theme::pill_badge(pri_color, pri_color)),
+            text(i18n::tr(lang, card.priority.label()))
+                .size(12)
+                .color(theme::text_primary()),
+            crate::icons::chevron_down(12.0, theme::text_muted()),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    )
+    .style(theme::chip(
+        app.card_dd_open == Some(CardDetailDropdown::Priority),
+    ))
+    .padding([7, 12])
+    .on_press(Message::ToggleCardDropdown(CardDetailDropdown::Priority));
+
     let header = row![
         column![
             text(i18n::tr(lang, "Card details"))
@@ -130,6 +189,8 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         ]
         .spacing(2),
         iced::widget::horizontal_space(),
+        project_dd_btn,
+        priority_dd_btn,
         button(
             row![
                 crate::icons::check(13.0, if card.is_completed {
@@ -207,43 +268,6 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     ]
     .spacing(12);
 
-    // Project (gắn dự án vào thẻ)
-    let mut project_row = row![].spacing(6);
-    for proj in app.data.projects.iter().filter(|p| !p.archived) {
-        let active = card.project_id == proj.id;
-        project_row = project_row.push(
-            button(
-                row![
-                    container(text(" ").size(6))
-                        .width(Length::Fixed(8.0))
-                        .height(Length::Fixed(8.0))
-                        .style(theme::pill_badge(
-                            theme::hex_to_color(&proj.color),
-                            theme::hex_to_color(&proj.color),
-                        )),
-                    text(&proj.name).size(11),
-                ]
-                .spacing(6)
-                .align_y(Alignment::Center),
-            )
-            .style(theme::chip(active))
-            .padding([5, 10])
-            .on_press(Message::CardProjectChanged(proj.id.clone())),
-        );
-    }
-
-    // Priority
-    let mut priority_row = row![].spacing(6);
-    for &p in CardPriority::all() {
-        let active = card.priority == p;
-        priority_row = priority_row.push(
-            button(text(i18n::tr(lang, p.label())).size(12))
-                .style(theme::chip(active))
-                .padding([6, 11])
-                .on_press(Message::CardPriorityChanged(p)),
-        );
-    }
-
     // Labels
     let mut labels_row = row![].spacing(6);
     for l in BOARD_LABELS {
@@ -260,18 +284,6 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
                 .style(theme::chip(active))
                 .padding([5, 9])
                 .on_press(Message::ToggleCardLabel(l.id.to_string())),
-        );
-    }
-
-    // Move to list
-    let mut move_row = row![].spacing(6);
-    for list in app.data.lists.iter().filter(|l| l.board_id == card.board_id && !l.archived) {
-        let active = list.id == card.list_id;
-        move_row = move_row.push(
-            button(text(&list.title).size(11))
-                .style(theme::chip(active))
-                .padding([5, 9])
-                .on_press(Message::MoveCardToList(card.id.clone(), list.id.clone())),
         );
     }
 
@@ -421,14 +433,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         title_field,
         desc_field,
         due_assignee,
-        column![field_label(i18n::tr(lang, "Project")), project_row.wrap()].spacing(6),
-        column![field_label(i18n::tr(lang, "Priority")), priority_row.wrap()].spacing(6),
         column![field_label(i18n::tr(lang, "Labels")), labels_row.wrap()].spacing(6),
-        column![
-            field_label(i18n::tr(lang, "Move to list")),
-            move_row.wrap()
-        ]
-        .spacing(6),
         checklist_col,
         attachments_el,
     ]
@@ -472,12 +477,149 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     .align_y(Alignment::Start);
 
     let mut body = column![header].spacing(16).padding(24);
+    if app.card_dd_open.is_some() {
+        body = body.push(card_dd_panel(app, card));
+    }
     if let Some(cover) = cover_el {
         body = body.push(cover);
     }
     let body = body.push(panes).push(footer);
 
     body.into()
+}
+
+/// Panel dropdown Project/Priority ngay dưới header card detail — có ô search.
+fn card_dd_panel<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a, Message> {
+    let lang = app.lang();
+    let q = app.card_dd_query.trim().to_lowercase();
+
+    let check_trailing = |active: bool| -> Element<'a, Message> {
+        if active {
+            crate::icons::check(14.0, theme::accent_text()).into()
+        } else {
+            iced::widget::horizontal_space().into()
+        }
+    };
+    let color_dot = |c: Color| -> Element<'a, Message> {
+        container(text(" ").size(6))
+            .width(Length::Fixed(9.0))
+            .height(Length::Fixed(9.0))
+            .style(theme::pill_badge(c, c))
+            .into()
+    };
+    let no_results = || -> Element<'a, Message> {
+        text(i18n::tr(lang, "No results"))
+            .size(12)
+            .color(theme::text_muted())
+            .into()
+    };
+
+    let options: Element<'a, Message> = match app.card_dd_open {
+        Some(CardDetailDropdown::Project) => {
+            let mut col = column![].spacing(4);
+            let mut any = false;
+            let no_project_label = i18n::tr(lang, "No project");
+            if q.is_empty() || no_project_label.to_lowercase().contains(&q) {
+                any = true;
+                col = col.push(
+                    button(
+                        row![
+                            color_dot(theme::text_muted()),
+                            text(no_project_label)
+                                .size(13)
+                                .color(theme::text_secondary()),
+                            iced::widget::horizontal_space(),
+                            check_trailing(card.project_id.is_empty()),
+                        ]
+                        .spacing(10)
+                        .align_y(Alignment::Center),
+                    )
+                    .style(theme::ghost_button)
+                    .width(Length::Fill)
+                    .padding([8, 10])
+                    .on_press(Message::CardProjectChanged(String::new())),
+                );
+            }
+            for proj in app.data.projects.iter().filter(|p| !p.archived) {
+                if !q.is_empty() && !proj.name.to_lowercase().contains(&q) {
+                    continue;
+                }
+                any = true;
+                let dot = theme::hex_to_color(&proj.color);
+                col = col.push(
+                    button(
+                        row![
+                            color_dot(dot),
+                            text(&proj.name).size(13).color(theme::text_primary()),
+                            iced::widget::horizontal_space(),
+                            check_trailing(card.project_id == proj.id),
+                        ]
+                        .spacing(10)
+                        .align_y(Alignment::Center),
+                    )
+                    .style(theme::ghost_button)
+                    .width(Length::Fill)
+                    .padding([8, 10])
+                    .on_press(Message::CardProjectChanged(proj.id.clone())),
+                );
+            }
+            if !any {
+                col = col.push(no_results());
+            }
+            col.into()
+        }
+        Some(CardDetailDropdown::Priority) => {
+            let mut col = column![].spacing(4);
+            let mut any = false;
+            for &p in CardPriority::all() {
+                let label = i18n::tr(lang, p.label());
+                if !q.is_empty() && !label.to_lowercase().contains(&q) {
+                    continue;
+                }
+                any = true;
+                let dot = theme::hex_to_color(p.color_hex());
+                col = col.push(
+                    button(
+                        row![
+                            color_dot(dot),
+                            text(label).size(13).color(theme::text_primary()),
+                            iced::widget::horizontal_space(),
+                            check_trailing(card.priority == p),
+                        ]
+                        .spacing(10)
+                        .align_y(Alignment::Center),
+                    )
+                    .style(theme::ghost_button)
+                    .width(Length::Fill)
+                    .padding([8, 10])
+                    .on_press(Message::CardPriorityChanged(p)),
+                );
+            }
+            if !any {
+                col = col.push(no_results());
+            }
+            col.into()
+        }
+        None => text("").into(),
+    };
+
+    container(
+        column![
+            styled_input(
+                i18n::tr(lang, "Search..."),
+                &app.card_dd_query,
+                Message::CardDropdownQueryChanged,
+            ),
+            scrollable(options)
+                .style(theme::scrollable)
+                .height(Length::Fixed(190.0)),
+        ]
+        .spacing(8),
+    )
+    .padding(10)
+    .width(Length::Fill)
+    .style(theme::glass_card)
+    .into()
 }
 
 fn account_field<'a>(
@@ -1729,6 +1871,12 @@ fn view_card_menu<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, Me
                 Message::OpenCardDetail(id.clone()),
             ),
             menu_item(
+                crate::icons::kanban(15.0, theme::text_secondary()),
+                i18n::tr(lang, "Move to list"),
+                false,
+                Message::OpenModal(ActiveModal::MoveCard(id.clone())),
+            ),
+            menu_item(
                 crate::icons::check(15.0, theme::text_secondary()),
                 i18n::tr(
                     lang,
@@ -1751,6 +1899,84 @@ fn view_card_menu<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, Me
             ),
         ]
         .spacing(4),
+    ]
+    .spacing(12)
+    .padding(20)
+    .into()
+}
+
+/// Modal "Move card": chọn cột đích từ context menu của card.
+fn view_move_card_modal<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, Message> {
+    let lang = app.lang();
+    let Some(card) = app.data.cards.iter().find(|c| c.id == card_id) else {
+        return container(
+            text(i18n::tr(lang, "Card not found"))
+                .size(14)
+                .color(theme::text_secondary()),
+        )
+        .padding(24)
+        .into();
+    };
+    let card_title = card.title.clone();
+    let board_id = card.board_id.clone();
+    let current_list = card.list_id.clone();
+    let cid = card.id.clone();
+
+    let mut list_col = column![].spacing(6);
+    for list in app
+        .data
+        .lists
+        .iter()
+        .filter(|l| l.board_id == board_id && !l.archived)
+    {
+        let active = list.id == current_list;
+        let count = app
+            .data
+            .cards
+            .iter()
+            .filter(|c| c.list_id == list.id && !c.archived)
+            .count();
+        let count_str = count.to_string();
+        let trailing: Element<'a, Message> = if active {
+            crate::icons::check(15.0, theme::accent_text()).into()
+        } else {
+            iced::widget::horizontal_space().into()
+        };
+        list_col = list_col.push(
+            button(
+                row![
+                    crate::icons::kanban(
+                        15.0,
+                        if active {
+                            theme::accent_text()
+                        } else {
+                            theme::text_secondary()
+                        },
+                    ),
+                    column![
+                        text(&list.title).size(13).color(theme::text_primary()),
+                        text(i18n::trf(lang, "{0} cards", &[&count_str]))
+                            .size(11)
+                            .color(theme::text_muted()),
+                    ]
+                    .spacing(1),
+                    iced::widget::horizontal_space(),
+                    trailing,
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center),
+            )
+                .style(theme::ghost_button)
+                .width(Length::Fill)
+                .padding([10, 12])
+                .on_press(Message::MoveCardToList(cid.clone(), list.id.clone())),
+        );
+    }
+
+    column![
+        modal_header(lang, i18n::tr(lang, "Move card")),
+        text(card_title).size(12).color(theme::text_muted()),
+        list_col,
     ]
     .spacing(12)
     .padding(20)

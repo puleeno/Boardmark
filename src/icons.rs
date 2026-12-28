@@ -297,6 +297,15 @@ pub fn chevron_right(size: f32, color: Color) -> Svg<'static> {
     )
 }
 
+/// Chevron-down icon (Lucide chevron-down) — dropdown indicator.
+pub fn chevron_down(size: f32, color: Color) -> Svg<'static> {
+    make_svg(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>"#,
+        size,
+        color,
+    )
+}
+
 /// Upload / cloud-upload icon (Lucide upload).
 pub fn upload(size: f32, color: Color) -> Svg<'static> {
     make_svg(

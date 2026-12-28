@@ -37,6 +37,7 @@ pub enum ActiveModal {
     ArchivedCards,
     ListForm(String), // chỉnh sửa list (cột kanban)
     CardMenu(String),
+    MoveCard(String), // modal chọn cột đích khi move card
     BookmarkMenu(String),
     NoteMenu(String),
     CommandPalette,
@@ -45,6 +46,13 @@ pub enum ActiveModal {
     AccountForm(Option<String>), // None = create, Some(id) = edit
     AccountTypes,                // quản lý loại tài khoản
     AccountTypeForm(Option<String>),
+}
+
+/// Dropdown nào đang mở trong card detail header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardDetailDropdown {
+    Project,
+    Priority,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -300,6 +308,9 @@ pub struct BoardmarkApp {
     pub card_assignee_input: String,
     pub new_checklist_text: String,
     pub new_comment_text: String,
+    /// Dropdown project/priority trên header card detail + ô search của nó.
+    pub card_dd_open: Option<CardDetailDropdown>,
+    pub card_dd_query: String,
 
     // Board Modal inputs
     pub board_title_input: String,
@@ -449,6 +460,8 @@ pub enum Message {
     CardAssigneeChanged(String),
     CardPriorityChanged(CardPriority),
     CardProjectChanged(String),
+    ToggleCardDropdown(CardDetailDropdown),
+    CardDropdownQueryChanged(String),
     ToggleCardLabel(String),
     SaveCardDetails,
     NewChecklistTextChanged(String),
@@ -618,6 +631,8 @@ impl BoardmarkApp {
             card_assignee_input: String::new(),
             new_checklist_text: String::new(),
             new_comment_text: String::new(),
+            card_dd_open: None,
+            card_dd_query: String::new(),
 
             board_title_input: String::new(),
             board_desc_input: String::new(),
@@ -903,6 +918,8 @@ impl BoardmarkApp {
             self.card_assignee_input = card.assignee_name.clone();
             self.new_checklist_text.clear();
             self.new_comment_text.clear();
+            self.card_dd_open = None;
+            self.card_dd_query.clear();
             self.active_modal = ActiveModal::CardDetail(card_id.to_string());
         }
     }
@@ -1479,6 +1496,9 @@ impl BoardmarkApp {
                     card.updated_at = Utc::now().timestamp();
                     self.save();
                 }
+                if matches!(self.active_modal, ActiveModal::MoveCard(ref id) if *id == card_id) {
+                    self.active_modal = ActiveModal::None;
+                }
             }
             Message::DeleteCard(card_id) => {
                 self.data.cards.retain(|c| c.id != card_id);
@@ -1519,6 +1539,8 @@ impl BoardmarkApp {
                         self.save();
                     }
                 }
+                self.card_dd_open = None;
+                self.card_dd_query.clear();
             }
             Message::CardProjectChanged(pid) => {
                 if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
@@ -1528,7 +1550,18 @@ impl BoardmarkApp {
                         self.save();
                     }
                 }
+                self.card_dd_open = None;
+                self.card_dd_query.clear();
             }
+            Message::ToggleCardDropdown(which) => {
+                if self.card_dd_open == Some(which) {
+                    self.card_dd_open = None;
+                } else {
+                    self.card_dd_open = Some(which);
+                }
+                self.card_dd_query.clear();
+            }
+            Message::CardDropdownQueryChanged(q) => self.card_dd_query = q,
             Message::ToggleCardLabel(label_id) => {
                 if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
                     if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
@@ -2061,6 +2094,17 @@ impl BoardmarkApp {
                         }
                         Key::Named(Named::ArrowRight) => {
                             return self.update(Message::AttachmentViewerNext)
+                        }
+                        _ => {}
+                    }
+                    return Task::none();
+                }
+                // Dropdown trên header card detail đang mở: Esc đóng dropdown trước.
+                if self.card_dd_open.is_some() {
+                    match key {
+                        Key::Named(Named::Escape) => {
+                            self.card_dd_open = None;
+                            self.card_dd_query.clear();
                         }
                         _ => {}
                     }

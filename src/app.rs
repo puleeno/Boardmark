@@ -209,6 +209,7 @@ pub struct BoardmarkApp {
     pub command_query: String,
     pub pending_save: bool,
     pub sync_status: Option<SyncStatus>,
+    pub sync_busy: bool,
     // Drag & drop card between lists
     pub drag_card_id: Option<String>,
     pub drag_hover_list: Option<String>,
@@ -372,6 +373,7 @@ pub enum Message {
     TursoLoaded(Result<WorkspaceData, String>),
     TursoSaved(Result<storage::SyncReport, String>),
     SyncNow,
+    SyncTick,
     WindowEvent(iced::window::Event),
     ImportTrelloFile,
     TrelloFilePicked(Option<String>),
@@ -467,6 +469,7 @@ impl BoardmarkApp {
             command_query: String::new(),
             pending_save: false,
             sync_status: None,
+            sync_busy: true,
             drag_card_id: None,
             drag_hover_list: None,
             drag_active: false,
@@ -520,7 +523,12 @@ impl BoardmarkApp {
             Some(Message::KeyPress(key, modifiers))
         });
 
-        Subscription::batch([resize_sub, move_sub, key_sub])
+        // Periodic pull so changes made on other devices (edits, deletions)
+        // show up without restarting the app.
+        let sync_tick = iced::time::every(std::time::Duration::from_secs(30))
+            .map(|_| Message::SyncTick);
+
+        Subscription::batch([resize_sub, move_sub, key_sub, sync_tick])
     }
 
     pub fn title(&self) -> String {
@@ -1727,7 +1735,11 @@ impl BoardmarkApp {
 
             // Turso Sync
             Message::TursoLoaded(Ok(mut remote_data)) => {
+                self.sync_busy = false;
                 normalize_single_board(&mut remote_data);
+                // dark_mode/language are device-local prefs, not sync items.
+                remote_data.dark_mode = self.data.dark_mode;
+                remote_data.language = self.data.language.clone();
                 self.data = remote_data;
                 self.search_engine.reindex(&self.data);
                 self.sync_status = Some(SyncStatus {
@@ -1737,12 +1749,14 @@ impl BoardmarkApp {
                 self.active_board_id = self.main_board_id();
             }
             Message::TursoLoaded(Err(e)) => {
+                self.sync_busy = false;
                 self.sync_status = Some(SyncStatus {
                     kind: SyncKind::Danger,
                     text: i18n::trf(self.lang(), "Couldn't load from Turso: {0}", &[&e]),
                 });
             }
             Message::TursoSaved(Ok(report)) => {
+                self.sync_busy = false;
                 let time = chrono::Local::now().format("%H:%M:%S").to_string();
                 self.sync_status = Some(SyncStatus {
                     kind: SyncKind::Info,
@@ -1758,19 +1772,36 @@ impl BoardmarkApp {
                 });
             }
             Message::TursoSaved(Err(e)) => {
+                self.sync_busy = false;
                 self.sync_status = Some(SyncStatus {
                     kind: SyncKind::Danger,
                     text: i18n::trf(self.lang(), "Sync error: {0}", &[&e]),
                 });
             }
             Message::SyncNow => {
+                self.sync_busy = true;
                 self.sync_status = Some(SyncStatus {
                     kind: SyncKind::Warning,
                     text: i18n::tr(self.lang(), "Saving changes…"),
                 });
+                // Full reconcile: pushes pending local changes and pulls remote.
                 return Task::perform(
-                    storage::save_to_turso(self.data.clone()),
-                    Message::TursoSaved,
+                    storage::load_from_turso(),
+                    Message::TursoLoaded,
+                );
+            }
+            Message::SyncTick => {
+                if self.data.user.is_none()
+                    || self.sync_busy
+                    || self.drag_active
+                    || !matches!(self.active_modal, ActiveModal::None)
+                {
+                    return Task::none();
+                }
+                self.sync_busy = true;
+                return Task::perform(
+                    storage::load_from_turso(),
+                    Message::TursoLoaded,
                 );
             }
             Message::WindowEvent(event) => match event {
@@ -2050,6 +2081,7 @@ impl BoardmarkApp {
         }
         if self.pending_save {
             self.pending_save = false;
+            self.sync_busy = true;
             self.sync_status = Some(SyncStatus {
                 kind: SyncKind::Warning,
                 text: i18n::tr(self.lang(), "Saving changes…"),

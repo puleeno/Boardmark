@@ -206,6 +206,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             };
 
 
+        let is_drop_target = app.drag_hover_list.as_deref() == Some(list.id.as_str());
         let col_box = container(
             column![
                 list_header,
@@ -218,9 +219,21 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             .padding(14),
         )
         .width(Length::Fixed(316.0))
-        .style(theme::column_surface);
+        .style(move |_t| {
+            let mut s = theme::column_surface(_t);
+            if is_drop_target {
+                s.border.color = theme::accent();
+                s.border.width = 2.0;
+            }
+            s
+        });
 
-        cols_row = cols_row.push(col_box);
+        cols_row = cols_row.push(
+            mouse_area(col_box)
+                .on_enter(Message::ListDragEnter(list.id.clone()))
+                .on_exit(Message::ListDragExit)
+                .on_release(Message::ColumnRelease(list.id.clone())),
+        );
     }
 
     // Add List column
@@ -451,14 +464,20 @@ fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a,
 
     inner = inner.push(meta_row.wrap());
 
-    let card_btn = button(inner)
-        .style(move |_t, status| {
-            let (border_color, bg_alpha) = match status {
-                button::Status::Hovered => (Color::from_rgba8(139, 124, 255, 0.6), 0.92_f32),
-                button::Status::Pressed => (Color::from_rgba8(139, 124, 255, 0.8), 0.96_f32),
-                _ => (theme::border(), 0.82_f32),
+    let card_hovered = app.hovered_card_id.as_deref() == Some(card.id.as_str());
+    let card_dragging = app.drag_card_id.as_deref() == Some(card.id.as_str());
+    let card_box = container(inner)
+        .width(Length::Fill)
+        .padding(14)
+        .style(move |_t| {
+            let (border_color, bg_alpha) = if card_dragging {
+                (theme::accent(), 0.95_f32)
+            } else if card_hovered {
+                (Color::from_rgba8(139, 124, 255, 0.6), 0.92_f32)
+            } else {
+                (theme::border(), 0.82_f32)
             };
-            button::Style {
+            container::Style {
                 background: Some(iced::Background::Color(theme::fill(bg_alpha))),
                 border: iced::Border {
                     color: border_color,
@@ -470,14 +489,16 @@ fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a,
                     offset: iced::Vector::new(0.0, 4.0),
                     blur_radius: 12.0,
                 },
-                text_color: theme::text_primary(),
+                text_color: Some(theme::text_primary()),
             }
-        })
-        .width(Length::Fill)
-        .padding(14)
-        .on_press(Message::OpenCardDetail(card.id.clone()));
+        });
 
-    mouse_area(card_btn)
+    mouse_area(card_box)
+        .on_press(Message::CardPress(card.id.clone()))
+        .on_release(Message::CardRelease(card.id.clone()))
         .on_right_press(Message::OpenModal(ActiveModal::CardMenu(card.id.clone())))
+        .on_enter(Message::CardHoverEnter(card.id.clone()))
+        .on_exit(Message::CardHoverExit)
+        .interaction(iced::mouse::Interaction::Pointer)
         .into()
 }

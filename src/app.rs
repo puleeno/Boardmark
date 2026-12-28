@@ -163,6 +163,13 @@ pub struct BoardmarkApp {
     pub command_query: String,
     pub pending_save: bool,
     pub sync_status: Option<SyncStatus>,
+    // Drag & drop card between lists
+    pub drag_card_id: Option<String>,
+    pub drag_hover_list: Option<String>,
+    drag_active: bool,
+    drag_moved: bool,
+    pub hovered_card_id: Option<String>,
+    last_drag_end: Option<std::time::Instant>,
     last_titlebar_press: Option<std::time::Instant>,
     pub window_state: storage::WindowState,
 
@@ -278,6 +285,16 @@ pub enum Message {
     SaveCollection,
     DeleteCollection(String),
 
+    // Kanban drag & drop
+    CardPress(String),
+    CardRelease(String),
+    CardHoverEnter(String),
+    CardHoverExit,
+    ColumnRelease(String),
+    ListDragEnter(String),
+    ListDragExit,
+    GlobalMouseUp,
+
     // Calendar
     CalendarPrevMonth,
     CalendarNextMonth,
@@ -378,6 +395,12 @@ impl BoardmarkApp {
             command_query: String::new(),
             pending_save: false,
             sync_status: None,
+            drag_card_id: None,
+            drag_hover_list: None,
+            drag_active: false,
+            drag_moved: false,
+            hovered_card_id: None,
+            last_drag_end: None,
             last_titlebar_press: None,
             window_state: storage::load_window_state(),
             trello_api_key: String::new(),
@@ -404,10 +427,14 @@ impl BoardmarkApp {
             .map(|(_id, size)| Message::WindowEvent(iced::window::Event::Resized(size)));
 
         let move_sub = iced::event::listen_with(|event, _status, _id| {
-            if let iced::Event::Window(iced::window::Event::Moved(point)) = event {
-                Some(Message::WindowEvent(iced::window::Event::Moved(point)))
-            } else {
-                None
+            match event {
+                iced::Event::Window(iced::window::Event::Moved(point)) => {
+                    Some(Message::WindowEvent(iced::window::Event::Moved(point)))
+                }
+                iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
+                    iced::mouse::Button::Left,
+                )) => Some(Message::GlobalMouseUp),
+                _ => None,
             }
         });
 
@@ -449,6 +476,43 @@ impl BoardmarkApp {
 
     pub fn lang(&self) -> Lang {
         Lang::from_code(&self.data.language)
+    }
+
+    fn open_card_detail(&mut self, card_id: &str) {
+        if let Some(card) = self.data.cards.iter().find(|c| c.id == card_id) {
+            self.card_title_input = card.title.clone();
+            self.card_desc_input = card.description.clone();
+            self.card_due_input = card.due_date.clone();
+            self.card_assignee_input = card.assignee_name.clone();
+            self.new_checklist_text.clear();
+            self.new_comment_text.clear();
+            self.active_modal = ActiveModal::CardDetail(card_id.to_string());
+        }
+    }
+
+    fn commit_card_move(&mut self, card_id: &str, target_list_id: String) {
+        let unchanged = self
+            .data
+            .cards
+            .iter()
+            .any(|c| c.id == card_id && c.list_id == target_list_id);
+        if unchanged {
+            return;
+        }
+        let max_pos = self
+            .data
+            .cards
+            .iter()
+            .filter(|c| c.list_id == target_list_id)
+            .map(|c| c.position)
+            .max()
+            .unwrap_or(0);
+        if let Some(card) = self.data.cards.iter_mut().find(|c| c.id == card_id) {
+            card.list_id = target_list_id;
+            card.position = max_pos + 1000;
+            card.updated_at = Utc::now().timestamp();
+            self.save();
+        }
     }
 
     fn main_board_id(&self) -> String {
@@ -712,15 +776,15 @@ impl BoardmarkApp {
                 }
             }
             Message::OpenCardDetail(card_id) => {
-                if let Some(card) = self.data.cards.iter().find(|c| c.id == card_id) {
-                    self.card_title_input = card.title.clone();
-                    self.card_desc_input = card.description.clone();
-                    self.card_due_input = card.due_date.clone();
-                    self.card_assignee_input = card.assignee_name.clone();
-                    self.new_checklist_text.clear();
-                    self.new_comment_text.clear();
-                    self.active_modal = ActiveModal::CardDetail(card_id);
+                // Ignore the click that ends a drag & drop gesture.
+                if self
+                    .last_drag_end
+                    .map(|t| t.elapsed().as_millis() < 400)
+                    .unwrap_or(false)
+                {
+                    return Task::none();
                 }
+                self.open_card_detail(&card_id);
             }
             Message::ToggleCardCompleted(card_id) => {
                 if let Some(card) = self.data.cards.iter_mut().find(|c| c.id == card_id) {
@@ -1169,6 +1233,78 @@ impl BoardmarkApp {
                 self.bm_scope = BookmarkFilterScope::All;
                 self.active_modal = ActiveModal::None;
                 self.save();
+            }
+
+            // Kanban drag & drop
+            Message::CardPress(card_id) => {
+                self.drag_card_id = Some(card_id);
+                self.drag_active = true;
+                self.drag_moved = false;
+                self.drag_hover_list = None;
+            }
+            Message::CardHoverEnter(card_id) => {
+                self.hovered_card_id = Some(card_id);
+            }
+            Message::CardHoverExit => {
+                self.hovered_card_id = None;
+            }
+            Message::CardRelease(released_card_id) => {
+                if let Some(dragged_id) = self.drag_card_id.take() {
+                    let was_moved = self.drag_moved;
+                    self.drag_active = false;
+                    self.drag_moved = false;
+                    self.drag_hover_list = None;
+                    if was_moved {
+                        // Dropped onto another card → move to that card's list.
+                        if let Some(target) = self
+                            .data
+                            .cards
+                            .iter()
+                            .find(|c| c.id == released_card_id)
+                            .map(|c| c.list_id.clone())
+                        {
+                            self.commit_card_move(&dragged_id, target);
+                        }
+                    } else if dragged_id == released_card_id {
+                        // Plain click → open card details.
+                        self.open_card_detail(&dragged_id);
+                    }
+                }
+            }
+            Message::ColumnRelease(list_id) => {
+                if let Some(dragged_id) = self.drag_card_id.take() {
+                    if self.drag_moved {
+                        self.commit_card_move(&dragged_id, list_id);
+                    }
+                    self.drag_active = false;
+                    self.drag_moved = false;
+                    self.drag_hover_list = None;
+                }
+            }
+            Message::ListDragEnter(list_id) => {
+                if self.drag_active {
+                    self.drag_hover_list = Some(list_id.clone());
+                    self.drag_moved = true;
+                    // Live move: card jumps to the target column while dragging.
+                    if let Some(dragged_id) = self.drag_card_id.clone() {
+                        self.commit_card_move(&dragged_id, list_id);
+                    }
+                }
+            }
+            Message::ListDragExit => {
+                if self.drag_active {
+                    self.drag_hover_list = None;
+                }
+            }
+            Message::GlobalMouseUp => {
+                // Cleanup only — widget-level release messages handle the commit.
+                if self.drag_active {
+                    self.drag_active = false;
+                    if self.drag_moved {
+                        self.last_drag_end = Some(std::time::Instant::now());
+                    }
+                    self.drag_hover_list = None;
+                }
             }
 
             // Calendar

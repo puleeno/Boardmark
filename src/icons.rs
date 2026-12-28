@@ -84,7 +84,7 @@ pub fn plus(size: f32, color: Color) -> Svg<'static> {
 }
 
 pub fn app_logo(size: f32) -> Svg<'static> {
-    let raw = include_str!("../assets/images/app_logo.svg");
+    let raw = include_str!("../assets/images/Appicon.svg");
     let handle = svg::Handle::from_memory(raw.as_bytes());
     iced::widget::svg(handle)
         .width(Length::Fixed(size))

@@ -809,10 +809,37 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
         }
     }
 
+    for project in app.data.projects.iter().filter(|p| !p.archived) {
+        if search_hits
+            .as_ref()
+            .map(|r| r.projects.contains(&project.id))
+            .unwrap_or(true)
+        {
+            results = results.push(
+                button(
+                    row![
+                        crate::icons::folder(14.0, theme::accent_text()),
+                        text(format!("Dự án: {}", project.name))
+                            .size(13)
+                            .color(theme::text_primary()),
+                    ]
+                    .spacing(9)
+                    .align_y(Alignment::Center),
+                )
+                .style(theme::ghost_button)
+                .width(Length::Fill)
+                .padding([9, 12])
+                .on_press(Message::OpenModal(ActiveModal::ProjectForm(Some(
+                    project.id.clone(),
+                )))),
+            );
+        }
+    }
+
     column![
         modal_header("Tìm kiếm nhanh"),
         styled_input(
-            "Gõ để tìm thẻ, dấu trang, ghi chú...",
+            "Gõ để tìm thẻ, dấu trang, ghi chú, dự án...",
             &app.command_query,
             Message::CommandQueryChanged,
         ),

@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use tantivy::collector::DocSetCollector;
-use tantivy::query::QueryParser;
+use tantivy::query::{BooleanQuery, Occur, Query, RegexQuery};
 use tantivy::schema::{Field, Schema, Value, STORED, STRING, TEXT};
 use tantivy::{doc, Index, IndexReader, TantivyDocument};
 
@@ -16,6 +16,7 @@ pub struct SearchResults {
     pub cards: HashSet<String>,
     pub bookmarks: HashSet<String>,
     pub notes: HashSet<String>,
+    pub projects: HashSet<String>,
 }
 
 pub struct SearchEngine {
@@ -57,8 +58,28 @@ impl SearchEngine {
             Err(_) => return,
         };
 
+        // Group checklist items and comments by card so card search also
+        // matches their full text content.
+        let mut card_extra: std::collections::HashMap<&str, String> =
+            std::collections::HashMap::new();
+        for item in &data.checklists {
+            card_extra
+                .entry(item.card_id.as_str())
+                .or_default()
+                .push_str(&format!("\n{}", item.text));
+        }
+        for cmt in &data.comments {
+            card_extra
+                .entry(cmt.card_id.as_str())
+                .or_default()
+                .push_str(&format!("\n{}", cmt.text));
+        }
+
         for card in &data.cards {
             let mut body = format!("{}\n{}", card.description, card.assignee_name);
+            if let Some(extra) = card_extra.get(card.id.as_str()) {
+                body.push_str(extra);
+            }
             for lid in &card.label_ids {
                 if let Some(def) = find_label(lid) {
                     body.push('\n');
@@ -104,6 +125,15 @@ impl SearchEngine {
             ));
         }
 
+        for project in &data.projects {
+            let _ = writer.add_document(doc!(
+                self.kind_field => "project",
+                self.id_field => project.id.as_str(),
+                self.title_field => project.name.as_str(),
+                self.body_field => project.description.as_str(),
+            ));
+        }
+
         for note in &data.notes {
             let _ = writer.add_document(doc!(
                 self.kind_field => "note",
@@ -124,21 +154,46 @@ impl SearchEngine {
 
     /// Search the index; returns matching ids grouped by entity kind.
     /// An empty query yields empty result sets (callers show everything).
+    ///
+    /// Matching is substring-based per word: the query is split into
+    /// alphanumeric terms (mirroring the index tokenizer), each term becomes
+    /// a `.*term.*` regex over the title and body fields, and every term must
+    /// match somewhere — so partial words like "rus" find "rust".
     pub fn search(&self, query: &str) -> SearchResults {
         let mut out = SearchResults::default();
-        let q = query.trim();
-        if q.is_empty() {
+        let terms: Vec<String> = query
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|t| !t.is_empty())
+            .map(|t| t.to_lowercase())
+            .collect();
+        if terms.is_empty() {
             return out;
         }
         let Some(reader) = &self.reader else {
             return out;
         };
-        let parser = QueryParser::for_index(&self.index, vec![self.title_field, self.body_field]);
-        let Ok(parsed) = parser.parse_query(q) else {
+
+        let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+        for term in &terms {
+            let escaped = escape_regex(term);
+            let pattern = format!(".*{}.*", escaped);
+            let mut field_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+            for field in [self.title_field, self.body_field] {
+                if let Ok(q) = RegexQuery::from_pattern(&pattern, field) {
+                    field_clauses.push((Occur::Should, Box::new(q)));
+                }
+            }
+            if !field_clauses.is_empty() {
+                clauses.push((Occur::Must, Box::new(BooleanQuery::new(field_clauses))));
+            }
+        }
+        if clauses.is_empty() {
             return out;
-        };
+        }
+        let parsed: Box<dyn Query> = Box::new(BooleanQuery::new(clauses));
+
         let searcher = reader.searcher();
-        let Ok(addrs) = searcher.search(&parsed, &DocSetCollector) else {
+        let Ok(addrs) = searcher.search(parsed.as_ref(), &DocSetCollector) else {
             return out;
         };
         for addr in addrs {
@@ -160,10 +215,25 @@ impl SearchEngine {
                 "card" => &mut out.cards,
                 "bookmark" => &mut out.bookmarks,
                 "note" => &mut out.notes,
+                "project" => &mut out.projects,
                 _ => continue,
             };
             set.insert(id.to_string());
         }
         out
     }
+}
+
+/// Escape regex metacharacters so user input is matched literally.
+fn escape_regex(term: &str) -> String {
+    let mut out = String::with_capacity(term.len() * 2);
+    for c in term.chars() {
+        if c.is_alphanumeric() {
+            out.push(c);
+        } else {
+            out.push('\\');
+            out.push(c);
+        }
+    }
+    out
 }

@@ -1,5 +1,7 @@
 mod app;
+mod attachments;
 mod avatar;
+mod crypto;
 mod float_layer;
 mod i18n;
 mod icons;

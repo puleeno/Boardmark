@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::attachment::Attachment;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NoteChecklistItem {
     pub id: String,
@@ -16,6 +18,8 @@ pub struct Note {
     pub content: String,
     #[serde(default)]
     pub checklist: Vec<NoteChecklistItem>,
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
     pub color: String,
     pub pinned: bool,
     pub archived: bool,

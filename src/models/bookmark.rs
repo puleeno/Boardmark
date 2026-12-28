@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::attachment::Attachment;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BookmarkContentType {
@@ -74,6 +76,9 @@ pub struct Bookmark {
     pub tags: Vec<String>,
     pub cover_color: String,
     pub favorite: bool,
+    /// Ảnh/file đính kèm (upload Catbox).
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
     pub archived: bool,
     pub created_at: i64,
     pub updated_at: i64,

@@ -322,14 +322,68 @@ fn vi(key: &str) -> Option<&'static str> {
         "Friend" => "Bạn bè",
         "Other" => "Khác",
 
+        // ---- Accounts ----
+        "Accounts" => "Tài khoản",
+        "Account" => "Tài khoản",
+        "New account" => "Thêm tài khoản",
+        "Edit account" => "Sửa tài khoản",
+        "Save account" => "Lưu tài khoản",
+        "Account types" => "Loại tài khoản",
+        "New account type" => "Loại tài khoản mới",
+        "Edit account type" => "Sửa loại tài khoản",
+        "Type name" => "Tên loại",
+        "e.g. Bank, Work, Personal..." => "vd: Ngân hàng, Công việc, Cá nhân...",
+        "Basic" => "Thông tin cơ bản",
+        "Codes" => "Mã",
+        "Security questions" => "Câu hỏi bảo mật",
+        "Account name" => "Tên tài khoản",
+        "e.g. Gmail, Facebook..." => "vd: Gmail, Facebook...",
+        "Username / email" => "Username / email",
+        "Login URL" => "URL đăng nhập",
+        "App login" => "Ứng dụng đăng nhập",
+        "App / extension / device..." => "App / extension / thiết bị...",
+        "Password" => "Mật khẩu",
+        "Password hint" => "Gợi ý mật khẩu",
+        "Hint to remember..." => "Gợi ý để ghi nhớ...",
+        "Question 1" => "Câu hỏi 1",
+        "e.g. First pet's name" => "vd: Tên thú cưng đầu tiên",
+        "Answer 1" => "Câu trả lời 1",
+        "Answer..." => "Câu trả lời...",
+        "Question 2" => "Câu hỏi 2",
+        "e.g. City of birth" => "vd: Quê quán",
+        "Answer 2" => "Câu trả lời 2",
+        "Question 3" => "Câu hỏi 3",
+        "e.g. Mother's maiden name" => "vd: Họ thời con gái của mẹ",
+        "Answer 3" => "Câu trả lời 3",
+        "Backup codes" => "Mã dự phòng",
+        "code1, code2, ..." => "code1, code2, ...",
+        "Login code (2FA)" => "Mã đăng nhập (2FA)",
+        "TOTP secret or current code" => "TOTP secret hoặc mã hiện tại",
+        "Extra notes..." => "Ghi chú thêm...",
+        "Type" => "Loại",
+        "Manage types" => "Quản lý loại",
+        "New type" => "Loại mới",
+        "{0} accounts" => "{0} tài khoản",
+        "{0} security questions" => "{0} câu hỏi bảo mật",
+        "Uncategorized" => "Chưa phân loại",
+        "Search accounts..." => "Tìm tài khoản...",
+        "No accounts yet." => "Chưa có tài khoản nào.",
+        "No accounts match your search." => "Không có tài khoản nào khớp tìm kiếm.",
+        "Create first account" => "Tạo tài khoản đầu tiên",
+        "All your logins, codes and backup codes in one place" => {
+            "Mọi thông tin đăng nhập, mã và backup codes ở một nơi"
+        }
+        "Copied to clipboard" => "Đã sao chép",
+        "Account: {0}" => "Tài khoản: {0}",
+
         // ---- Command palette ----
         "Quick search" => "Tìm kiếm nhanh",
         "Card: {0}" => "Thẻ: {0}",
         "Bookmark: {0} ({1})" => "Dấu trang: {0} ({1})",
         "Note: {0}" => "Ghi chú: {0}",
         "Project: {0}" => "Dự án: {0}",
-        "Type to search cards, bookmarks, notes, projects, contacts..." => {
-            "Gõ để tìm thẻ, dấu trang, ghi chú, dự án, liên hệ..."
+        "Type to search cards, bookmarks, notes, projects, contacts, accounts..." => {
+            "Gõ để tìm thẻ, dấu trang, ghi chú, dự án, liên hệ, tài khoản..."
         }
 
         // ---- Trello import ----
@@ -347,6 +401,17 @@ fn vi(key: &str) -> Option<&'static str> {
         "Invalid URL (e.g. https://iced.rs)" => {
             "URL không hợp lệ (ví dụ: https://iced.rs)"
         }
+
+        // ---- Attachments ----
+        "Attachments" => "Tệp đính kèm",
+        "Attach image" => "Đính kèm ảnh",
+        "No attachments yet." => "Chưa có tệp đính kèm nào.",
+        "Uploading…" => "Đang tải lên…",
+        "Upload failed: {0}" => "Tải lên thất bại: {0}",
+        "Loading…" => "Đang tải…",
+        "Preview unavailable" => "Không xem trước được",
+        "Open original" => "Mở ảnh gốc",
+        "{0} attachments" => "{0} tệp đính kèm",
 
         _ => return None,
     })

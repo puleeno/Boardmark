@@ -10,54 +10,78 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
 
     let editor_area: Element<'_, Message> = if let Some(note_id) = &app.active_note_id {
         if let Some(note) = app.data.notes.iter().find(|n| &n.id == note_id) {
-            let pin_label = if note.pinned { "★ Đã ghim" } else { "☆ Ghim" };
-
             let top_actions = row![
                 text_input("Tiêu đề ghi chú...", &app.note_title_input)
                     .on_input(Message::NoteTitleChanged)
-                    .padding([10, 14])
-                    .size(20)
-                    .width(Length::Fill),
-                button(text(pin_label).size(13))
-                    .style(if note.pinned {
-                        theme::primary_button
-                    } else {
-                        theme::ghost_button
-                    })
-                    .padding([8, 12])
-                    .on_press(Message::ToggleNotePin(note.id.clone())),
-                button(text("Xóa").size(13))
-                    .style(theme::danger_button)
-                    .padding([8, 12])
+                    .padding([11, 14])
+                    .size(19)
+                    .width(Length::Fill)
+                    .style(theme::input),
+                button(
+                    row![
+                        crate::icons::pin(
+                            14.0,
+                            if note.pinned {
+                                Color::from_rgb8(251, 191, 36)
+                            } else {
+                                theme::text_secondary()
+                            },
+                        ),
+                        text(if note.pinned { "Đã ghim" } else { "Ghim" })
+                            .size(12)
+                            .color(if note.pinned {
+                                Color::from_rgb8(251, 191, 36)
+                            } else {
+                                theme::text_secondary()
+                            }),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+                )
+                .style(theme::ghost_button)
+                .padding([9, 13])
+                .on_press(Message::ToggleNotePin(note.id.clone())),
+                button(crate::icons::trash(15.0, theme::danger()))
+                    .style(theme::ghost_button)
+                    .padding(10)
                     .on_press(Message::DeleteNote(note.id.clone())),
             ]
             .spacing(10)
             .align_y(Alignment::Center);
 
-            let meta_line = text(format!(
-                "Cập nhật: {}",
-                format_bookmark_date_vi(note.updated_at)
-            ))
-            .size(12)
-            .color(Color::from_rgb8(100, 116, 139));
+            let meta_line = row![
+                container(text(" ").size(6))
+                    .width(Length::Fixed(8.0))
+                    .height(Length::Fixed(8.0))
+                    .style(theme::pill_badge(
+                        theme::hex_to_color(&note.color),
+                        theme::hex_to_color(&note.color),
+                    )),
+                text(format!(
+                    "Cập nhật: {}",
+                    format_bookmark_date_vi(note.updated_at)
+                ))
+                .size(12)
+                .color(theme::text_muted()),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center);
 
             let editor = text_editor(&app.note_content_input)
                 .placeholder("Viết nội dung ghi chú của bạn tại đây...")
                 .on_action(Message::NoteContentAction)
+                .style(theme::editor)
                 .height(Length::Fill)
-                .padding(14);
+                .padding(16);
 
             container(
                 column![top_actions, meta_line, editor]
-                    .spacing(12)
-                    .padding(24),
+                    .spacing(14)
+                    .padding(22),
             )
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_t| container::Style {
-                background: Some(iced::Background::Color(Color::WHITE)),
-                ..Default::default()
-            })
+            .style(theme::glass_card)
             .into()
         } else {
             empty_state()
@@ -75,13 +99,21 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
 fn empty_state<'a>() -> Element<'a, Message> {
     container(
         column![
+            crate::icons::note(30.0, theme::text_muted()),
             text("Chọn một ghi chú hoặc tạo ghi chú mới")
-                .size(16)
-                .color(Color::from_rgb8(100, 116, 139)),
-            button(text("+ Tạo ghi chú mới").size(14))
-                .style(theme::primary_button)
-                .padding([10, 18])
-                .on_press(Message::CreateNote),
+                .size(15)
+                .color(theme::text_secondary()),
+            button(
+                row![
+                    crate::icons::plus(14.0, Color::WHITE),
+                    text("Tạo ghi chú mới").size(13).color(Color::WHITE),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .style(theme::primary_button)
+            .padding([10, 18])
+            .on_press(Message::CreateNote),
         ]
         .spacing(14)
         .align_x(Alignment::Center),
@@ -90,28 +122,33 @@ fn empty_state<'a>() -> Element<'a, Message> {
     .height(Length::Fill)
     .align_x(Alignment::Center)
     .align_y(Alignment::Center)
-    .style(|_t| container::Style {
-        background: Some(iced::Background::Color(Color::from_rgb8(248, 250, 252))),
-        ..Default::default()
-    })
+    .style(theme::app_background)
     .into()
 }
 
 fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
     let header = row![
-        text("Ghi chú").size(18).color(Color::from_rgb8(15, 23, 42)),
+        text("Ghi chú").size(16).color(theme::text_primary()),
         iced::widget::horizontal_space(),
-        button(text("+ Mới").size(13))
-            .style(theme::primary_button)
-            .padding([6, 12])
-            .on_press(Message::CreateNote),
+        button(
+            row![
+                crate::icons::plus(13.0, Color::WHITE),
+                text("Mới").size(12).color(Color::WHITE),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::primary_button)
+        .padding([7, 12])
+        .on_press(Message::CreateNote),
     ]
     .align_y(Alignment::Center);
 
     let search = text_input("Tìm ghi chú...", &app.note_search)
         .on_input(Message::NoteSearchChanged)
-        .padding([8, 10])
-        .size(13);
+        .padding([8, 11])
+        .size(13)
+        .style(theme::input);
 
     let q = app.note_search.trim().to_lowercase();
     let mut notes: Vec<_> = app
@@ -135,7 +172,6 @@ fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
         } else {
             note.title.as_str()
         };
-        let prefix = if note.pinned { "★ " } else { "" };
         let preview: String = note
             .content
             .lines()
@@ -146,46 +182,48 @@ fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
             .collect();
 
         let item_content = column![
-            text(format!("{}{}", prefix, title_str))
-                .size(14)
-                .color(if is_active {
-                    Color::WHITE
+            row![
+                if note.pinned {
+                    crate::icons::pin(12.0, Color::from_rgb8(251, 191, 36))
                 } else {
-                    Color::from_rgb8(15, 23, 42)
-                }),
+                    crate::icons::note(12.0, theme::text_muted())
+                },
+                text(title_str)
+                    .size(13)
+                    .color(if is_active {
+                        theme::accent_text()
+                    } else {
+                        theme::text_primary()
+                    }),
+            ]
+            .spacing(7)
+            .align_y(Alignment::Center),
             text(if preview.is_empty() {
                 "Không có nội dung".to_string()
             } else {
                 preview
             })
-            .size(12)
-            .color(if is_active {
-                Color::from_rgba8(255, 255, 255, 0.8)
-            } else {
-                Color::from_rgb8(100, 116, 139)
-            }),
+            .size(11)
+            .color(theme::text_muted()),
         ]
-        .spacing(4);
+        .spacing(5)
+        .width(Length::Fill);
 
         list = list.push(
             button(item_content)
-                .style(if is_active {
-                    theme::primary_button
-                } else {
-                    theme::ghost_button
-                })
+                .style(theme::chip_or_ghost(is_active))
                 .width(Length::Fill)
-                .padding([10, 12])
+                .padding([11, 13])
                 .on_press(Message::SelectNote(note.id.clone())),
         );
     }
 
     container(
-        column![header, search, scrollable(list).height(Length::Fill)]
+        column![header, search, scrollable(list).style(theme::scrollable).height(Length::Fill)]
             .spacing(12)
             .padding(16),
     )
-    .width(Length::Fixed(280.0))
+    .width(Length::Fixed(290.0))
     .height(Length::Fill)
     .style(theme::sidebar_surface)
     .into()

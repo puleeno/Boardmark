@@ -481,10 +481,12 @@ fn turso_credentials() -> (String, String) {
 
 async fn ensure_schema(conn: &libsql::Connection) -> Result<(), libsql::Error> {
     conn.execute(
-        "CREATE TABLE IF NOT EXISTS boardmark_workspace (
-            id TEXT PRIMARY KEY,
+        "CREATE TABLE IF NOT EXISTS boardmark_items (
+            kind TEXT NOT NULL,
+            id TEXT NOT NULL,
+            updated_at INTEGER NOT NULL,
             data TEXT NOT NULL,
-            updated_at INTEGER NOT NULL
+            PRIMARY KEY (kind, id)
         )",
         (),
     )
@@ -497,64 +499,389 @@ fn local_cache_secs() -> Option<i64> {
     modified.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs() as i64)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SyncItem {
+    kind: String,
+    id: String,
+    updated_at: i64,
+    data: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SyncReport {
+    pub changed: usize,
+    pub deleted: usize,
+    pub completed_at: i64,
+}
+
+fn sync_snapshot_path() -> PathBuf {
+    if let Some(proj_dirs) = ProjectDirs::from("app", "Boardmark", "Boardmark") {
+        let dir = proj_dirs.data_dir();
+        let _ = fs::create_dir_all(dir);
+        dir.join("workspace_synced.json")
+    } else {
+        PathBuf::from("boardmark_synced.json")
+    }
+}
+
+fn load_snapshot() -> Option<WorkspaceData> {
+    let content = fs::read_to_string(sync_snapshot_path()).ok()?;
+    serde_json::from_str(&content).ok()
+}
+
+fn save_snapshot(data: &WorkspaceData) {
+    if let Ok(json) = serde_json::to_string_pretty(data) {
+        let _ = fs::write(sync_snapshot_path(), json);
+    }
+}
+
+fn empty_workspace() -> WorkspaceData {
+    WorkspaceData {
+        user: None,
+        projects: Vec::new(),
+        boards: Vec::new(),
+        lists: Vec::new(),
+        cards: Vec::new(),
+        checklists: Vec::new(),
+        comments: Vec::new(),
+        collections: Vec::new(),
+        bookmarks: Vec::new(),
+        notes: Vec::new(),
+    }
+}
+
+fn workspaces_equal(a: &WorkspaceData, b: &WorkspaceData) -> bool {
+    match (serde_json::to_value(a), serde_json::to_value(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+fn entity_item<T: Serialize>(kind: &str, entity: &T) -> Result<SyncItem, String> {
+    let data = serde_json::to_string(entity).map_err(|e| e.to_string())?;
+    let value: serde_json::Value =
+        serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    let id = value
+        .get("id")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "missing id".to_string())?
+        .to_string();
+    let updated_at = value
+        .get("updated_at")
+        .and_then(|v| v.as_i64())
+        .ok_or_else(|| "missing updated_at".to_string())?;
+    Ok(SyncItem {
+        kind: kind.to_string(),
+        id,
+        updated_at,
+        data,
+    })
+}
+
+fn local_items(data: &WorkspaceData) -> Result<Vec<SyncItem>, String> {
+    let mut items = Vec::new();
+    for project in &data.projects {
+        items.push(entity_item("project", project)?);
+    }
+    for board in &data.boards {
+        items.push(entity_item("board", board)?);
+    }
+    for list in &data.lists {
+        items.push(entity_item("list", list)?);
+    }
+    for card in &data.cards {
+        items.push(entity_item("card", card)?);
+    }
+    for checklist in &data.checklists {
+        items.push(entity_item("checklist", checklist)?);
+    }
+    for comment in &data.comments {
+        items.push(entity_item("comment", comment)?);
+    }
+    for collection in &data.collections {
+        items.push(entity_item("collection", collection)?);
+    }
+    for bookmark in &data.bookmarks {
+        items.push(entity_item("bookmark", bookmark)?);
+    }
+    for note in &data.notes {
+        items.push(entity_item("note", note)?);
+    }
+
+    let max_ts = data
+        .projects
+        .iter()
+        .map(|p| p.updated_at)
+        .chain(data.boards.iter().map(|b| b.updated_at))
+        .chain(data.lists.iter().map(|l| l.updated_at))
+        .chain(data.cards.iter().map(|c| c.updated_at))
+        .chain(data.checklists.iter().map(|c| c.updated_at))
+        .chain(data.comments.iter().map(|c| c.updated_at))
+        .chain(data.collections.iter().map(|c| c.updated_at))
+        .chain(data.bookmarks.iter().map(|b| b.updated_at))
+        .chain(data.notes.iter().map(|n| n.updated_at))
+        .max()
+        .unwrap_or(0);
+
+    let user = serde_json::to_string(&data.user).map_err(|e| e.to_string())?;
+    items.push(SyncItem {
+        kind: "user".to_string(),
+        id: "profile".to_string(),
+        updated_at: max_ts,
+        data: user,
+    });
+
+    Ok(items)
+}
+
+fn items_to_workspace(items: &[SyncItem]) -> Result<WorkspaceData, String> {
+    let mut data = empty_workspace();
+    for item in items {
+        match item.kind.as_str() {
+            "project" => data.projects.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "board" => data.boards.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "list" => data.lists.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "card" => data.cards.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "checklist" => data.checklists.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "comment" => data.comments.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "collection" => data.collections.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "bookmark" => data.bookmarks.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "note" => data.notes.push(
+                serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?,
+            ),
+            "user" => {
+                data.user =
+                    serde_json::from_str(&item.data).map_err(|e| format!("Turso data error: {}", e))?;
+            }
+            _ => {}
+        }
+    }
+    Ok(data)
+}
+
+async fn fetch_items(conn: &libsql::Connection) -> Result<Vec<SyncItem>, String> {
+    let mut rows = conn
+        .query("SELECT kind, id, updated_at, data FROM boardmark_items", ())
+        .await
+        .map_err(|e| format!("Turso query error: {}", e))?;
+
+    let mut items = Vec::new();
+    while let Some(row) = rows.next().await.map_err(|e| format!("Turso row error: {}", e))? {
+        items.push(SyncItem {
+            kind: row.get(0).map_err(|e| format!("Turso get error: {}", e))?,
+            id: row.get(1).map_err(|e| format!("Turso get error: {}", e))?,
+            updated_at: row.get(2).map_err(|e| format!("Turso get error: {}", e))?,
+            data: row.get(3).map_err(|e| format!("Turso get error: {}", e))?,
+        });
+    }
+    Ok(items)
+}
+
+async fn upsert_item(conn: &libsql::Connection, item: &SyncItem) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO boardmark_items (kind, id, updated_at, data) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(kind, id) DO UPDATE SET updated_at = excluded.updated_at, data = excluded.data",
+        libsql::params![
+            item.kind.clone(),
+            item.id.clone(),
+            item.updated_at,
+            item.data.clone()
+        ],
+    )
+    .await
+    .map_err(|e| format!("Turso upsert error: {}", e))?;
+    Ok(())
+}
+
+async fn delete_item(conn: &libsql::Connection, item: &SyncItem) -> Result<(), String> {
+    conn.execute(
+        "DELETE FROM boardmark_items WHERE kind = ?1 AND id = ?2",
+        libsql::params![item.kind.clone(), item.id.clone()],
+    )
+    .await
+    .map_err(|e| format!("Turso delete error: {}", e))?;
+    Ok(())
+}
+
+async fn push_delta(
+    conn: &libsql::Connection,
+    current: &WorkspaceData,
+    baseline: &WorkspaceData,
+) -> Result<SyncReport, String> {
+    let current_items = local_items(current)?;
+    let baseline_items = local_items(baseline)?;
+
+    let baseline_map: std::collections::HashMap<(String, String), String> = baseline_items
+        .iter()
+        .map(|item| ((item.kind.clone(), item.id.clone()), item.data.clone()))
+        .collect();
+
+    let mut upserts = Vec::new();
+    let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+    for item in &current_items {
+        let key = (item.kind.clone(), item.id.clone());
+        if baseline_map.get(&key) != Some(&item.data) {
+            upserts.push(item.clone());
+        }
+        seen.insert(key);
+    }
+    let deletions: Vec<SyncItem> = baseline_items
+        .iter()
+        .filter(|item| !seen.contains(&(item.kind.clone(), item.id.clone())))
+        .cloned()
+        .collect();
+
+    for item in &upserts {
+        upsert_item(conn, item).await?;
+    }
+    for item in &deletions {
+        delete_item(conn, item).await?;
+    }
+
+    Ok(SyncReport {
+        changed: upserts.len(),
+        deleted: deletions.len(),
+        completed_at: Utc::now().timestamp(),
+    })
+}
+
+async fn migrate_legacy(conn: &libsql::Connection) -> Result<(), String> {
+    let count: i64 = {
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM boardmark_items", ())
+            .await
+            .map_err(|e| format!("Turso query error: {}", e))?;
+        match rows.next().await.map_err(|e| format!("Turso row error: {}", e))? {
+            Some(row) => row.get(0).map_err(|e| format!("Turso get error: {}", e))?,
+            None => 0,
+        }
+    };
+    if count > 0 {
+        return Ok(());
+    }
+
+    let legacy_count: i64 = match conn
+        .query("SELECT COUNT(*) FROM boardmark_workspace", ())
+        .await
+    {
+        Ok(mut rows) => match rows.next().await.map_err(|e| format!("Turso row error: {}", e))? {
+            Some(row) => row.get(0).map_err(|e| format!("Turso get error: {}", e))?,
+            None => 0,
+        },
+        Err(_) => 0,
+    };
+    if legacy_count == 0 {
+        return Ok(());
+    }
+
+    let mut rows = conn
+        .query(
+            "SELECT data FROM boardmark_workspace WHERE id = 'default' LIMIT 1",
+            (),
+        )
+        .await
+        .map_err(|e| format!("Turso query error: {}", e))?;
+    let Some(row) = rows.next().await.map_err(|e| format!("Turso row error: {}", e))? else {
+        return Ok(());
+    };
+    let json: String = row.get(0).map_err(|e| format!("Turso get error: {}", e))?;
+    let data: WorkspaceData =
+        serde_json::from_str(&json).map_err(|e| format!("Legacy JSON error: {}", e))?;
+
+    for item in local_items(&data)? {
+        upsert_item(conn, &item).await?;
+    }
+    save_snapshot(&data);
+    Ok(())
+}
+
 pub async fn load_from_turso() -> Result<WorkspaceData, String> {
     let conn = open_primary_conn().await?;
     ensure_schema(&conn)
         .await
         .map_err(|e| format!("Turso schema error: {}", e))?;
+    migrate_legacy(&conn).await?;
 
-    let mut rows = conn
-        .query(
-            "SELECT data, updated_at FROM boardmark_workspace WHERE id = 'default' LIMIT 1",
-            (),
-        )
-        .await
-        .map_err(|e| format!("Turso query error: {}", e))?;
-
-    if let Some(row) = rows.next().await.map_err(|e| format!("Turso row error: {}", e))? {
-        let json: String = row.get(0).map_err(|e| format!("Turso get error: {}", e))?;
-        let updated_at: i64 = row.get(1).map_err(|e| format!("Turso get error: {}", e))?;
-        let remote: WorkspaceData =
-            serde_json::from_str(&json).map_err(|e| format!("JSON parse error: {}", e))?;
-
-        let local = load_local_cache();
-        let differs =
-            serde_json::to_value(&local).ok() != serde_json::to_value(&remote).ok();
-        let local_newer = local_cache_secs()
-            .map(|m| m >= updated_at)
-            .unwrap_or(false);
-
-        if differs && local_newer {
-            save_to_turso(local.clone()).await?;
-            return Ok(local);
-        }
-
-        save_local_cache(&remote);
-        return Ok(remote);
-    }
-
+    let remote_items = fetch_items(&conn).await?;
+    let remote_data = items_to_workspace(&remote_items)?;
     let local = load_local_cache();
-    save_to_turso(local.clone()).await?;
-    Ok(local)
+    let snapshot = load_snapshot();
+
+    match snapshot {
+        Some(baseline) => {
+            if workspaces_equal(&local, &baseline) {
+                let effective = if remote_items.is_empty() {
+                    baseline.clone()
+                } else {
+                    remote_data.clone()
+                };
+                if !workspaces_equal(&effective, &baseline) {
+                    save_snapshot(&effective);
+                    save_local_cache(&effective);
+                }
+                Ok(effective)
+            } else {
+                let _ = push_delta(&conn, &local, &baseline).await?;
+                save_snapshot(&local);
+                save_local_cache(&local);
+                Ok(local)
+            }
+        }
+        None => {
+            if remote_items.is_empty() {
+                let data = local.clone();
+                let _ = push_delta(&conn, &data, &empty_workspace()).await?;
+                save_snapshot(&data);
+                save_local_cache(&data);
+                Ok(data)
+            } else {
+                let remote_max = remote_items.iter().map(|i| i.updated_at).max().unwrap_or(0);
+                let local_newer =
+                    local_cache_secs().map(|m| m as i64 > remote_max).unwrap_or(false);
+                if local_newer && !workspaces_equal(&local, &remote_data) {
+                    let _ = push_delta(&conn, &local, &remote_data).await?;
+                    save_snapshot(&local);
+                    Ok(local)
+                } else {
+                    save_snapshot(&remote_data.clone());
+                    save_local_cache(&remote_data.clone());
+                    Ok(remote_data)
+                }
+            }
+        }
+    }
 }
 
-pub async fn save_to_turso(data: WorkspaceData) -> Result<(), String> {
+pub async fn save_to_turso(data: WorkspaceData) -> Result<SyncReport, String> {
     save_local_cache(&data);
     let conn = open_primary_conn().await?;
     ensure_schema(&conn)
         .await
         .map_err(|e| format!("Turso schema error: {}", e))?;
+    migrate_legacy(&conn).await?;
 
-    let json = serde_json::to_string(&data).map_err(|e| format!("JSON error: {}", e))?;
-    let now = Utc::now().timestamp();
+    let baseline = match load_snapshot() {
+        Some(snapshot) => snapshot,
+        None => items_to_workspace(&fetch_items(&conn).await?)?,
+    };
 
-    conn.execute(
-        "INSERT INTO boardmark_workspace (id, data, updated_at) VALUES ('default', ?1, ?2)
-         ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
-        libsql::params![json, now],
-    )
-    .await
-    .map_err(|e| format!("Turso save error: {}", e))?;
-
-    Ok(())
+    let report = push_delta(&conn, &data, &baseline).await?;
+    save_snapshot(&data);
+    Ok(report)
 }

@@ -21,6 +21,7 @@ pub fn main() -> iced::Result {
         BoardmarkApp::update,
         BoardmarkApp::view,
     )
+    .theme(|_| iced::Theme::Dark)
     .subscription(BoardmarkApp::subscription)
     .window(iced::window::Settings {
         size: Size::new(ws.width.max(800.0), ws.height.max(600.0)),

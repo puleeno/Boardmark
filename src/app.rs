@@ -1,6 +1,6 @@
 use chrono::{Datelike, Local, Utc};
 use iced::widget::{button, column, container, row, stack, text, text_editor};
-use iced::{Alignment, Element, Length, Subscription, Task};
+use iced::{Alignment, Color, Element, Length, Subscription, Task};
 use uuid::Uuid;
 
 use crate::models::bookmark::{
@@ -20,7 +20,7 @@ use crate::views;
 pub enum ActiveModal {
     None,
     CardDetail(String),
-    BoardSettings(Option<String>), // None = create, Some(id) = edit
+    BoardSettings, // chỉnh sửa board duy nhất
     BookmarkForm(Option<String>),  // None = create, Some(id) = edit
     CollectionForm(Option<String>),
     ProjectForm(Option<String>),
@@ -36,6 +36,52 @@ pub enum BookmarkFilterScope {
     Archived,
     Collection(String),
     Tag(String),
+}
+
+/// Boardmark dùng đúng 1 board duy nhất: giữ board đầu tiên (ưu tiên board
+/// chưa lưu trữ), gộp mọi list/card/checklist/comment về board đó và xóa
+/// các board còn lại (dữ liệu cũ có thể chứa nhiều board).
+fn normalize_single_board(data: &mut WorkspaceData) {
+    if data.boards.is_empty() {
+        let now = Utc::now().timestamp();
+        data.boards.push(Board {
+            id: "main".to_string(),
+            title: "Không gian làm việc".to_string(),
+            description: String::new(),
+            owner_id: data
+                .user
+                .as_ref()
+                .map(|u| u.uid.clone())
+                .unwrap_or_else(|| "local_user".to_string()),
+            background_type: BackgroundType::Image,
+            background_value:
+                "assets/images/board_cover_mountain_mist_1798332410293.jpg".to_string(),
+            starred: true,
+            archived: false,
+            position: 1000,
+            created_at: now,
+            updated_at: now,
+        });
+    }
+    if let Some(pos) = data.boards.iter().position(|b| !b.archived) {
+        if pos != 0 {
+            data.boards.swap(0, pos);
+        }
+    }
+    let main_id = data.boards[0].id.clone();
+    data.boards.truncate(1);
+    for l in &mut data.lists {
+        l.board_id = main_id.clone();
+    }
+    for c in &mut data.cards {
+        c.board_id = main_id.clone();
+    }
+    for i in &mut data.checklists {
+        i.board_id = main_id.clone();
+    }
+    for c in &mut data.comments {
+        c.board_id = main_id.clone();
+    }
 }
 
 pub struct BoardmarkApp {
@@ -100,7 +146,6 @@ pub struct BoardmarkApp {
     pub command_query: String,
     pub pending_save: bool,
     pub sync_status: Option<String>,
-    pub dark_mode: bool,
     pub window_state: storage::WindowState,
 
     // Trello API Import
@@ -128,7 +173,6 @@ pub enum Message {
 
     // Navigation
     SwitchSection(WorkspaceSection),
-    SelectBoard(String),
     SwitchViewMode(ViewMode),
     OpenModal(ActiveModal),
     CloseModal,
@@ -181,8 +225,6 @@ pub enum Message {
     BoardDescChanged(String),
     BoardBgSelected(BackgroundType, String),
     SaveBoard,
-    ToggleBoardStar(String),
-    DeleteBoard(String),
 
     // Project Modal
     ProjectNameChanged(String),
@@ -224,8 +266,8 @@ pub enum Message {
 
     // Turso Sync
     TursoLoaded(Result<WorkspaceData, String>),
-    TursoSaved(Result<(), String>),
-    ToggleDarkMode,
+    TursoSaved(Result<storage::SyncReport, String>),
+    SyncNow,
     WindowEvent(iced::window::Event),
     ImportTrelloFile,
     TrelloFilePicked(Option<String>),
@@ -250,11 +292,11 @@ pub enum Message {
 
 impl BoardmarkApp {
     pub fn new() -> (Self, Task<Message>) {
-        let data = storage::load_local_cache();
+        let mut data = storage::load_local_cache();
+        normalize_single_board(&mut data);
         let active_board_id = data
             .boards
-            .iter()
-            .find(|b| !b.archived)
+            .first()
             .map(|b| b.id.clone())
             .unwrap_or_default();
 
@@ -313,7 +355,6 @@ impl BoardmarkApp {
             command_query: String::new(),
             pending_save: false,
             sync_status: None,
-            dark_mode: false,
             window_state: storage::load_window_state(),
             trello_api_key: String::new(),
             trello_token: String::new(),
@@ -374,6 +415,36 @@ impl BoardmarkApp {
             .unwrap_or_else(|| "Bạn".to_string())
     }
 
+    fn main_board_id(&self) -> String {
+        self.data
+            .boards
+            .first()
+            .map(|b| b.id.clone())
+            .unwrap_or_default()
+    }
+
+    /// Merge imported Trello data into the single main board.
+    fn absorb_trello_import(
+        &mut self,
+        mut imported: crate::trello_import::ImportedTrelloData,
+    ) {
+        let board_id = self.main_board_id();
+        for l in &mut imported.lists {
+            l.board_id = board_id.clone();
+        }
+        for c in &mut imported.cards {
+            c.board_id = board_id.clone();
+        }
+        for i in &mut imported.checklists {
+            i.board_id = board_id.clone();
+        }
+        self.data.lists.extend(imported.lists);
+        self.data.cards.extend(imported.cards);
+        self.data.checklists.extend(imported.checklists);
+        self.active_section = WorkspaceSection::Kanban;
+        self.save();
+    }
+
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::AuthNameChanged(v) => self.auth_name_input = v,
@@ -404,29 +475,18 @@ impl BoardmarkApp {
             Message::SwitchSection(sec) => {
                 self.active_section = sec;
             }
-            Message::SelectBoard(id) => {
-                self.active_board_id = id;
-                self.active_section = WorkspaceSection::Kanban;
-            }
             Message::SwitchViewMode(mode) => {
                 self.view_mode = mode;
             }
             Message::OpenModal(modal) => {
                 match &modal {
-                    ActiveModal::BoardSettings(Some(id)) => {
-                        if let Some(b) = self.data.boards.iter().find(|b| &b.id == id) {
+                    ActiveModal::BoardSettings => {
+                        if let Some(b) = self.data.boards.first() {
                             self.board_title_input = b.title.clone();
                             self.board_desc_input = b.description.clone();
                             self.board_bg_type = b.background_type;
                             self.board_bg_value = b.background_value.clone();
                         }
-                    }
-                    ActiveModal::BoardSettings(None) => {
-                        self.board_title_input.clear();
-                        self.board_desc_input.clear();
-                        self.board_bg_type = BackgroundType::Image;
-                        self.board_bg_value =
-                            "assets/images/board_cover_mountain_mist_1798332410293.jpg".to_string();
                     }
                     ActiveModal::BookmarkForm(Some(id)) => {
                         if let Some(bm) = self.data.bookmarks.iter().find(|b| &b.id == id) {
@@ -818,60 +878,16 @@ impl BoardmarkApp {
                 let title = self.board_title_input.trim().to_string();
                 if !title.is_empty() {
                     let now = Utc::now().timestamp();
-                    match &self.active_modal {
-                        ActiveModal::BoardSettings(Some(id)) => {
-                            if let Some(b) = self.data.boards.iter_mut().find(|b| &b.id == id) {
-                                b.title = title;
-                                b.description = self.board_desc_input.clone();
-                                b.background_type = self.board_bg_type;
-                                b.background_value = self.board_bg_value.clone();
-                                b.updated_at = now;
-                            }
-                        }
-                        ActiveModal::BoardSettings(None) => {
-                            let new_id = Uuid::new_v4().to_string();
-                            let max_pos = self.data.boards.iter().map(|b| b.position).max().unwrap_or(0);
-                            self.data.boards.push(Board {
-                                id: new_id.clone(),
-                                title,
-                                description: self.board_desc_input.clone(),
-                                owner_id: self.current_uid(),
-                                background_type: self.board_bg_type,
-                                background_value: self.board_bg_value.clone(),
-                                starred: false,
-                                archived: false,
-                                position: max_pos + 1000,
-                                created_at: now,
-                                updated_at: now,
-                            });
-                            self.active_board_id = new_id;
-                        }
-                        _ => {}
+                    if let Some(b) = self.data.boards.first_mut() {
+                        b.title = title;
+                        b.description = self.board_desc_input.clone();
+                        b.background_type = self.board_bg_type;
+                        b.background_value = self.board_bg_value.clone();
+                        b.updated_at = now;
                     }
                     self.active_modal = ActiveModal::None;
                     self.save();
                 }
-            }
-            Message::ToggleBoardStar(id) => {
-                if let Some(b) = self.data.boards.iter_mut().find(|b| b.id == id) {
-                    b.starred = !b.starred;
-                    self.save();
-                }
-            }
-            Message::DeleteBoard(id) => {
-                self.data.boards.retain(|b| b.id != id);
-                self.data.lists.retain(|l| l.board_id != id);
-                self.data.cards.retain(|c| c.board_id != id);
-                if self.active_board_id == id {
-                    self.active_board_id = self
-                        .data
-                        .boards
-                        .first()
-                        .map(|b| b.id.clone())
-                        .unwrap_or_default();
-                }
-                self.active_modal = ActiveModal::None;
-                self.save();
             }
 
             // Project Modal
@@ -1093,32 +1109,31 @@ impl BoardmarkApp {
             Message::CommandQueryChanged(q) => self.command_query = q,
 
             // Turso Sync
-            Message::TursoLoaded(Ok(remote_data)) => {
+            Message::TursoLoaded(Ok(mut remote_data)) => {
+                normalize_single_board(&mut remote_data);
                 self.data = remote_data;
                 self.sync_status = Some("Đã đồng bộ Turso".to_string());
-                if self.active_board_id.is_empty()
-                    || !self.data.boards.iter().any(|b| b.id == self.active_board_id)
-                {
-                    self.active_board_id = self
-                        .data
-                        .boards
-                        .iter()
-                        .find(|b| !b.archived)
-                        .map(|b| b.id.clone())
-                        .unwrap_or_default();
-                }
+                self.active_board_id = self.main_board_id();
             }
             Message::TursoLoaded(Err(e)) => {
                 self.sync_status = Some(format!("Không tải được từ Turso: {e}"));
             }
-            Message::TursoSaved(Ok(())) => {
-                self.sync_status = Some("Đã đồng bộ Turso".to_string());
+            Message::TursoSaved(Ok(report)) => {
+                let time = chrono::Local::now().format("%H:%M:%S");
+                self.sync_status = Some(format!(
+                    "Đã đồng bộ · {time} ({} thay đổi, {} xoá)",
+                    report.changed, report.deleted
+                ));
             }
             Message::TursoSaved(Err(e)) => {
-                self.sync_status = Some(format!("Lỗi đồng bộ Turso: {e}"));
+                self.sync_status = Some(format!("Lỗi đồng bộ: {e}"));
             }
-            Message::ToggleDarkMode => {
-                self.dark_mode = !self.dark_mode;
+            Message::SyncNow => {
+                self.sync_status = Some("Đang lưu thay đổi…".to_string());
+                return Task::perform(
+                    storage::save_to_turso(self.data.clone()),
+                    Message::TursoSaved,
+                );
             }
             Message::WindowEvent(event) => match event {
                 iced::window::Event::Resized(size) => {
@@ -1163,14 +1178,7 @@ impl BoardmarkApp {
                 if let Ok(imported) =
                     crate::trello_import::parse_trello_json(&json_str, &uid, &default_proj)
                 {
-                    let new_board_id = imported.board.id.clone();
-                    self.data.boards.push(imported.board);
-                    self.data.lists.extend(imported.lists);
-                    self.data.cards.extend(imported.cards);
-                    self.data.checklists.extend(imported.checklists);
-                    self.active_board_id = new_board_id;
-                    self.active_section = WorkspaceSection::Kanban;
-                    self.save();
+                    self.absorb_trello_import(imported);
                 }
             }
             Message::TrelloFilePicked(None) => {}
@@ -1239,15 +1247,8 @@ impl BoardmarkApp {
                     .unwrap_or_default();
                 match crate::trello_import::parse_trello_json(&json_str, &uid, &default_proj) {
                     Ok(imported) => {
-                        let new_board_id = imported.board.id.clone();
-                        self.data.boards.push(imported.board);
-                        self.data.lists.extend(imported.lists);
-                        self.data.cards.extend(imported.cards);
-                        self.data.checklists.extend(imported.checklists);
-                        self.active_board_id = new_board_id;
-                        self.active_section = WorkspaceSection::Kanban;
+                        self.absorb_trello_import(imported);
                         self.active_modal = ActiveModal::None;
-                        self.save();
                     }
                     Err(e) => {
                         self.trello_error = Some(e);
@@ -1333,6 +1334,7 @@ impl BoardmarkApp {
         }
         if self.pending_save {
             self.pending_save = false;
+            self.sync_status = Some("Đang lưu thay đổi…".to_string());
             return Task::perform(
                 storage::save_to_turso(self.data.clone()),
                 Message::TursoSaved,
@@ -1403,7 +1405,15 @@ impl BoardmarkApp {
             WorkspaceSection::Projects => views::projects_view::view(self),
         };
 
-        let base = column![header, main_content].width(Length::Fill).height(Length::Fill);
+        let status_bar = self.view_status_bar();
+        let base = container(
+            column![header, main_content, status_bar]
+                .width(Length::Fill)
+                .height(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(theme::app_background);
 
         if matches!(self.active_modal, ActiveModal::None) {
             base.into()
@@ -1413,110 +1423,154 @@ impl BoardmarkApp {
         }
     }
 
+    fn nav_pill<'a>(
+        &self,
+        icon: iced::widget::svg::Svg<'static>,
+        label: &'static str,
+        active: bool,
+        msg: Message,
+    ) -> Element<'a, Message> {
+        button(
+            row![icon, text(label).size(13)]
+                .spacing(7)
+                .align_y(Alignment::Center),
+        )
+        .style(theme::nav_button(active))
+        .padding([7, 13])
+        .on_press(msg)
+        .into()
+    }
+
     fn view_header(&self) -> Element<'_, Message> {
+        let logo_tile = container(crate::icons::logo(17.0, iced::Color::WHITE))
+            .width(Length::Fixed(36.0))
+            .height(Length::Fixed(36.0))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(|_t| container::Style {
+            background: Some(iced::Background::Color(theme::accent())),
+            border: iced::Border {
+                radius: 10.0.into(),
+                ..Default::default()
+            },
+            shadow: iced::Shadow {
+                color: Color::from_rgba8(139, 124, 255, 0.45),
+                offset: iced::Vector::new(0.0, 4.0),
+                blur_radius: 14.0,
+            },
+            text_color: None,
+        });
+
         let brand = row![
-            text("Boardmark").size(18).color(iced::Color::WHITE),
+            logo_tile,
+            column![
+                text("Boardmark").size(16).color(theme::text_primary()),
+                text("Không gian làm việc").size(10).color(theme::text_muted()),
+            ]
+            .spacing(1),
         ]
+        .spacing(10)
         .align_y(Alignment::Center);
 
-        let nav_kanban = button(
-            row![
-                crate::icons::kanban(16.0, iced::Color::WHITE),
-                text("Bảng Kanban").size(14),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        )
-        .style(theme::dark_header_button(self.active_section == WorkspaceSection::Kanban))
-        .padding([6, 12])
-        .on_press(Message::SwitchSection(WorkspaceSection::Kanban));
+        let nav_kanban = self.nav_pill(
+            crate::icons::kanban(
+                15.0,
+                if self.active_section == WorkspaceSection::Kanban {
+                    theme::accent_text()
+                } else {
+                    theme::text_secondary()
+                },
+            ),
+            "Kanban",
+            self.active_section == WorkspaceSection::Kanban,
+            Message::SwitchSection(WorkspaceSection::Kanban),
+        );
 
-        let nav_bookmarks = button(
-            row![
-                crate::icons::bookmark(16.0, iced::Color::WHITE),
-                text("Dấu trang").size(14),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        )
-        .style(theme::dark_header_button(self.active_section == WorkspaceSection::Bookmarks))
-        .padding([6, 12])
-        .on_press(Message::SwitchSection(WorkspaceSection::Bookmarks));
+        let nav_bookmarks = self.nav_pill(
+            crate::icons::bookmark(
+                15.0,
+                if self.active_section == WorkspaceSection::Bookmarks {
+                    theme::accent_text()
+                } else {
+                    theme::text_secondary()
+                },
+            ),
+            "Dấu trang",
+            self.active_section == WorkspaceSection::Bookmarks,
+            Message::SwitchSection(WorkspaceSection::Bookmarks),
+        );
 
-        let nav_notes = button(
-            row![
-                crate::icons::note(16.0, iced::Color::WHITE),
-                text("Ghi chú").size(14),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        )
-        .style(theme::dark_header_button(self.active_section == WorkspaceSection::Notes))
-        .padding([6, 12])
-        .on_press(Message::SwitchSection(WorkspaceSection::Notes));
+        let nav_notes = self.nav_pill(
+            crate::icons::note(
+                15.0,
+                if self.active_section == WorkspaceSection::Notes {
+                    theme::accent_text()
+                } else {
+                    theme::text_secondary()
+                },
+            ),
+            "Ghi chú",
+            self.active_section == WorkspaceSection::Notes,
+            Message::SwitchSection(WorkspaceSection::Notes),
+        );
 
-        let nav_projects = button(
-            row![
-                crate::icons::folder(16.0, iced::Color::WHITE),
-                text("Dự án & Bảng").size(14),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        )
-        .style(theme::dark_header_button(self.active_section == WorkspaceSection::Projects))
-        .padding([6, 12])
-        .on_press(Message::SwitchSection(WorkspaceSection::Projects));
+        let nav_projects = self.nav_pill(
+            crate::icons::folder(
+                15.0,
+                if self.active_section == WorkspaceSection::Projects {
+                    theme::accent_text()
+                } else {
+                    theme::text_secondary()
+                },
+            ),
+            "Dự án",
+            self.active_section == WorkspaceSection::Projects,
+            Message::SwitchSection(WorkspaceSection::Projects),
+        );
 
         let cmd_btn = button(
             row![
-                crate::icons::search(15.0, iced::Color::WHITE),
-                text("Tìm nhanh").size(13),
+                crate::icons::command(14.0, theme::text_secondary()),
+                text("Tìm nhanh").size(12).color(theme::text_secondary()),
+                text("⌘K").size(11).color(theme::text_muted()),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
         )
-        .style(theme::dark_header_button(false))
+        .style(theme::nav_button(false))
         .padding([6, 12])
         .on_press(Message::OpenModal(ActiveModal::CommandPalette));
 
-        let theme_btn = button(
-            row![
-                if self.dark_mode {
-                    crate::icons::sun(15.0, iced::Color::WHITE)
-                } else {
-                    crate::icons::moon(15.0, iced::Color::WHITE)
-                },
-                text(if self.dark_mode { "Sáng" } else { "Tối" }).size(13),
-            ]
-            .spacing(6)
-            .align_y(Alignment::Center),
-        )
-        .style(theme::dark_header_button(false))
-        .padding([6, 12])
-        .on_press(Message::ToggleDarkMode);
-
         let user_name = self.current_user_name();
-        let signout_btn = button(text(format!("{} · Thoát", user_name)).size(13))
-            .style(theme::dark_header_button(false))
-            .padding([6, 12])
-            .on_press(Message::SignOut);
+        let initials = crate::models::kanban::get_initials(&user_name);
+        let avatar = container(text(initials).size(11).color(iced::Color::WHITE))
+            .width(Length::Fixed(30.0))
+            .height(Length::Fixed(30.0))
+            .style(|_t| container::Style {
+                background: Some(iced::Background::Color(theme::accent())),
+                border: iced::Border {
+                    radius: 999.0.into(),
+                    ..Default::default()
+                },
+                shadow: iced::Shadow {
+                    color: Color::from_rgba8(139, 124, 255, 0.35),
+                    offset: iced::Vector::new(0.0, 2.0),
+                    blur_radius: 8.0,
+                },
+                text_color: None,
+            });
+        let user_chip = container(
+            row![avatar, text(user_name).size(13).color(theme::text_primary())]
+                .spacing(9)
+                .align_y(Alignment::Center),
+        )
+        .padding([5, 10])
+        .style(theme::glass_card);
 
-        let sync_status = match &self.sync_status {
-            Some(msg) => {
-                let short: String = if msg.chars().count() > 90 {
-                    format!("{}…", msg.chars().take(90).collect::<String>())
-                } else {
-                    msg.clone()
-                };
-                let color = if msg.starts_with("Đã đồng bộ") {
-                    iced::Color::from_rgb(74.0 / 255.0, 222.0 / 255.0, 128.0 / 255.0)
-                } else {
-                    iced::Color::from_rgb(250.0 / 255.0, 204.0 / 255.0, 21.0 / 255.0)
-                };
-                text(short).size(12).color(color)
-            }
-            None => text("").size(12),
-        };
+        let signout_btn = button(crate::icons::logout(15.0, theme::text_secondary()))
+            .style(theme::nav_button(false))
+            .padding(9)
+            .on_press(Message::SignOut);
 
         let bar = row![
             brand,
@@ -1525,18 +1579,48 @@ impl BoardmarkApp {
             nav_notes,
             nav_projects,
             iced::widget::horizontal_space(),
-            sync_status,
             cmd_btn,
-            theme_btn,
+            user_chip,
             signout_btn,
         ]
-        .spacing(10)
+        .spacing(8)
         .align_y(Alignment::Center)
-        .padding([10, 20]);
+        .padding([12, 20]);
 
         container(bar)
             .width(Length::Fill)
             .style(theme::header_bar)
+            .into()
+    }
+
+    fn view_status_bar(&self) -> Element<'_, Message> {
+        let (color, label) = match &self.sync_status {
+            Some(msg) if msg.contains("Lỗi") || msg.contains("Không tải") => {
+                (theme::danger(), msg.as_str())
+            }
+            Some(msg) if msg.contains("Đang") => (theme::warning(), msg.as_str()),
+            Some(msg) => (theme::success(), msg.as_str()),
+            None => (theme::text_muted(), "Turso: chưa đồng bộ"),
+        };
+
+        let sync_btn = button(text("Đồng bộ ngay").size(12).color(theme::accent_text()))
+            .style(theme::ghost_button)
+            .padding([4, 12])
+            .on_press(Message::SyncNow);
+
+        let bar = row![
+            text("●").size(10).color(color),
+            text(label).size(12).color(theme::text_secondary()),
+            iced::widget::horizontal_space(),
+            sync_btn,
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .padding([6, 20]);
+
+        container(bar)
+            .width(Length::Fill)
+            .style(theme::status_bar)
             .into()
     }
 }

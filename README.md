@@ -76,4 +76,5 @@ File thực thi sẽ nằm tại `target/release/boardmark`.
 
 Ứng dụng lưu các file cục bộ trong thư mục dữ liệu chuẩn của hệ điều hành (ví dụ trên macOS là `~/Library/Application Support/app.Boardmark.Boardmark/`):
 - `workspace.json`: Cache local của toàn bộ workspace, cập nhật mỗi lần thay đổi và dùng khi chưa kết nối được Turso.
+- `workspace_synced.json`: Snapshot của lần đồng bộ thành công gần nhất, dùng để chỉ gửi các mục thay đổi (delta) lên Turso thay vì cả workspace.
 - `window_state.json`: Lưu kích thước (tối thiểu `600×400`) và vị trí cửa sổ để khôi phục khi mở lại app.

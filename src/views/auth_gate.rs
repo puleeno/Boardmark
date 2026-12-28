@@ -1,62 +1,128 @@
-use iced::widget::{button, column, container, image, row, text, text_input};
+use iced::widget::{button, column, container, image, row, stack, text, text_input};
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{BoardmarkApp, Message};
 use crate::theme;
 
 pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
+    // Left hero panel
     let hero_img = image("assets/images/login_workspace_hero_1798332411619.jpg")
         .width(Length::Fill)
-        .height(Length::Fixed(180.0))
+        .height(Length::Fill)
         .content_fit(iced::ContentFit::Cover);
 
-    let form = column![
-        text("Chào mừng đến với Boardmark").size(24).color(Color::from_rgb8(15, 23, 42)),
-        text("Không gian làm việc Kanban, Dấu trang & Lịch biểu hiệu năng cao.")
-            .size(14)
-            .color(Color::from_rgb8(100, 116, 139)),
-        column![
-            text("Tên hiển thị").size(13).color(Color::from_rgb8(51, 65, 85)),
-            text_input("Nhập tên của bạn...", &app.auth_name_input)
-                .on_input(Message::AuthNameChanged)
-                .padding(10)
-                .size(14),
-        ]
-        .spacing(6),
-        column![
-            text("Email").size(13).color(Color::from_rgb8(51, 65, 85)),
-            text_input("local@boardmark.app", &app.auth_email_input)
-                .on_input(Message::AuthEmailChanged)
-                .padding(10)
-                .size(14),
-        ]
-        .spacing(6),
-        button(
-            text("Vào không gian làm việc")
-                .size(15)
-                .width(Length::Fill)
-                .align_x(Alignment::Center)
-        )
-        .style(theme::primary_button)
-        .padding([12, 20])
-        .width(Length::Fill)
-        .on_press(Message::SignInLocal),
-    ]
-    .spacing(16)
-    .padding(28);
-
-    let card = container(column![hero_img, form])
-        .width(Length::Fixed(440.0))
-        .style(theme::modal_card);
-
-    container(row![card].align_y(Alignment::Center))
+    let dim = container(text(" ").size(1))
         .width(Length::Fill)
         .height(Length::Fill)
-        .align_x(Alignment::Center)
-        .align_y(Alignment::Center)
         .style(|_t| container::Style {
-            background: Some(iced::Background::Color(Color::from_rgb8(241, 245, 249))),
+            background: Some(iced::Background::Color(Color::from_rgba8(5, 8, 16, 0.45))),
             ..Default::default()
-        })
+        });
+
+    let hero_content = column![
+        row![
+            container(crate::icons::logo(20.0, Color::WHITE))
+                .width(Length::Fixed(44.0))
+                .height(Length::Fixed(44.0))
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .style(|_t| container::Style {
+                background: Some(iced::Background::Color(theme::accent())),
+                border: iced::Border {
+                    radius: 12.0.into(),
+                    ..Default::default()
+                },
+                shadow: iced::Shadow {
+                    color: Color::from_rgba8(139, 124, 255, 0.5),
+                    offset: iced::Vector::new(0.0, 6.0),
+                    blur_radius: 20.0,
+                },
+                text_color: None,
+            }),
+            column![
+                text("Boardmark").size(22).color(Color::WHITE),
+                text("Workspaces that flow").size(12).color(Color::from_rgba8(255, 255, 255, 0.6)),
+            ]
+            .spacing(2),
+        ]
+        .spacing(12)
+        .align_y(Alignment::Center),
+        iced::widget::vertical_space().height(Length::Fill),
+        column![
+            text("Kanban, Dấu trang,").size(30).color(Color::WHITE),
+            text("Ghi chú & Lịch biểu.").size(30).color(theme::accent_text()),
+            text("Tất cả trong một không gian làm việc native, đẹp và nhanh.")
+                .size(14)
+                .color(Color::from_rgba8(255, 255, 255, 0.65)),
+        ]
+        .spacing(10),
+    ]
+    .spacing(20)
+    .padding(40);
+
+    let hero_panel = container(stack![hero_img, dim, hero_content])
+        .width(Length::Fixed(460.0))
+        .height(Length::Fill)
+        .style(|_t| container::Style {
+            background: Some(iced::Background::Color(theme::bg_base())),
+            ..Default::default()
+        });
+
+    // Right form panel
+    let form = column![
+        text("Chào mừng trở lại").size(26).color(theme::text_primary()),
+        text("Đăng nhập để tiếp tục không gian làm việc của bạn.")
+            .size(13)
+            .color(theme::text_secondary()),
+        column![
+            text("Tên hiển thị").size(12).color(theme::text_muted()),
+            text_input("Nhập tên của bạn...", &app.auth_name_input)
+                .on_input(Message::AuthNameChanged)
+                .padding(11)
+                .size(14)
+                .style(theme::input),
+        ]
+        .spacing(7)
+        .width(Length::Fill),
+        column![
+            text("Email").size(12).color(theme::text_muted()),
+            text_input("local@boardmark.app", &app.auth_email_input)
+                .on_input(Message::AuthEmailChanged)
+                .padding(11)
+                .size(14)
+                .style(theme::input),
+        ]
+        .spacing(7)
+        .width(Length::Fill),
+        button(
+            row![
+                text("Vào không gian làm việc").size(15).color(Color::WHITE),
+                crate::icons::arrow_right(16.0, Color::WHITE),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::primary_button)
+        .padding([13, 20])
+        .width(Length::Fill)
+        .on_press(Message::SignInLocal),
+        text("Dữ liệu được lưu cục bộ và đồng bộ qua Turso.")
+            .size(11)
+            .color(theme::text_muted()),
+    ]
+    .spacing(16)
+    .padding(36);
+
+    let form_panel = container(
+        row![form].align_y(Alignment::Center).width(Length::Fill),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_x(Alignment::Center)
+    .style(theme::app_background);
+
+    row![hero_panel, form_panel]
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into()
 }

@@ -5,72 +5,45 @@ use crate::app::{ActiveModal, BoardmarkApp, Message};
 use crate::theme;
 
 pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
-    let boards_header = row![
-        text("Bảng Kanban").size(20).color(Color::from_rgb8(15, 23, 42)),
-        iced::widget::horizontal_space(),
-        button(text("Import Trello").size(13))
-            .style(theme::ghost_button)
-            .padding([8, 14])
-            .on_press(Message::OpenModal(ActiveModal::TrelloImport)),
-        button(text("+ Tạo bảng mới").size(13))
-            .style(theme::primary_button)
-            .padding([8, 14])
-            .on_press(Message::OpenModal(ActiveModal::BoardSettings(None))),
-    ]
-    .spacing(10)
-    .align_y(Alignment::Center);
-
-    let mut board_cards = row![].spacing(16);
-    for board in app.data.boards.iter().filter(|b| !b.archived) {
-        let is_active = board.id == app.active_board_id;
-        let star_label = if board.starred { "★" } else { "☆" };
-        let card_content = column![
-            row![
-                text(&board.title).size(16).color(Color::from_rgb8(15, 23, 42)),
-                iced::widget::horizontal_space(),
-                button(text(star_label).size(15))
-                    .style(theme::ghost_button)
-                    .padding([2, 6])
-                    .on_press(Message::ToggleBoardStar(board.id.clone())),
-            ]
-            .align_y(Alignment::Center),
-            text(&board.description)
+    let header = row![
+        column![
+            text("Dự án").size(22).color(theme::text_primary()),
+            text("Gắn dự án vào thẻ để phân loại công việc")
                 .size(13)
-                .color(Color::from_rgb8(100, 116, 139)),
-            row![
-                button(text(if is_active { "Đang mở" } else { "Mở bảng" }).size(13))
-                    .style(theme::primary_button)
-                    .padding([6, 12])
-                    .on_press(Message::SelectBoard(board.id.clone())),
-                button(text("Cài đặt").size(13))
-                    .style(theme::ghost_button)
-                    .padding([6, 12])
-                    .on_press(Message::OpenModal(ActiveModal::BoardSettings(Some(board.id.clone())))),
-            ]
-            .spacing(8),
+                .color(theme::text_muted()),
         ]
-        .spacing(10)
-        .padding(16);
-
-        board_cards = board_cards.push(
-            container(card_content)
-                .width(Length::Fixed(300.0))
-                .style(theme::surface_card),
-        );
-    }
-
-    let projects_header = row![
-        text("Dự án").size(20).color(Color::from_rgb8(15, 23, 42)),
+        .spacing(3),
         iced::widget::horizontal_space(),
-        button(text("+ Tạo dự án").size(13))
-            .style(theme::primary_button)
-            .padding([8, 14])
-            .on_press(Message::OpenModal(ActiveModal::ProjectForm(None))),
+        button(
+            row![
+                crate::icons::kanban(14.0, theme::text_secondary()),
+                text("Import Trello").size(13).color(theme::text_secondary()),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::ghost_button)
+        .padding([9, 15])
+        .on_press(Message::OpenModal(ActiveModal::TrelloImport)),
+        button(
+            row![
+                crate::icons::plus(14.0, Color::WHITE),
+                text("Tạo dự án").size(13).color(Color::WHITE),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::primary_button)
+        .padding([9, 15])
+        .on_press(Message::OpenModal(ActiveModal::ProjectForm(None))),
     ]
+    .spacing(12)
     .align_y(Alignment::Center);
+
+    let projects: Vec<_> = app.data.projects.iter().filter(|p| !p.archived).collect();
 
     let mut project_cards = row![].spacing(16);
-    for proj in app.data.projects.iter().filter(|p| !p.archived) {
+    for proj in &projects {
         let color = theme::hex_to_color(&proj.color);
         let card_count = app
             .data
@@ -85,53 +58,89 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                     .width(Length::Fixed(12.0))
                     .height(Length::Fixed(12.0))
                     .style(theme::pill_badge(color, Color::WHITE)),
-                text(&proj.name).size(16).color(Color::from_rgb8(15, 23, 42)),
+                text(&proj.name).size(16).color(theme::text_primary()),
                 iced::widget::horizontal_space(),
-                container(text(format!("{} thẻ", card_count)).size(12))
-                    .padding([2, 8])
+                container(text(format!("{} thẻ", card_count)).size(11).color(theme::text_secondary()))
+                    .padding([3, 10])
                     .style(theme::pill_badge(
-                        Color::from_rgb8(241, 245, 249),
-                        Color::from_rgb8(71, 85, 105),
+                        Color::from_rgba8(255, 255, 255, 0.07),
+                        theme::text_secondary(),
                     )),
             ]
-            .spacing(8)
+            .spacing(10)
             .align_y(Alignment::Center),
             text(&proj.description)
                 .size(13)
-                .color(Color::from_rgb8(100, 116, 139)),
-            row![
-                button(text("Chỉnh sửa").size(13))
-                    .style(theme::ghost_button)
-                    .padding([6, 12])
-                    .on_press(Message::OpenModal(ActiveModal::ProjectForm(Some(proj.id.clone())))),
-            ]
-            .spacing(8),
+                .color(theme::text_secondary()),
+            {
+                let mut actions = row![
+                    button(text("Chỉnh sửa").size(12).color(theme::text_secondary()))
+                        .style(theme::ghost_button)
+                        .padding([7, 12])
+                        .on_press(Message::OpenModal(ActiveModal::ProjectForm(Some(
+                            proj.id.clone(),
+                        )))),
+                ]
+                .spacing(8);
+                if !proj.is_default {
+                    actions = actions.push(
+                        button(crate::icons::trash(13.0, theme::danger()))
+                            .style(theme::ghost_button)
+                            .padding(8)
+                            .on_press(Message::DeleteProject(proj.id.clone())),
+                    );
+                }
+                actions
+            },
         ]
-        .spacing(10)
-        .padding(16);
+        .spacing(12)
+        .padding(18);
 
         project_cards = project_cards.push(
             container(p_content)
-                .width(Length::Fixed(300.0))
-                .style(theme::surface_card),
+                .width(Length::Fixed(320.0))
+                .style(theme::glass_card),
         );
     }
 
-    let content = column![
-        boards_header,
-        board_cards.wrap(),
-        projects_header,
-        project_cards.wrap()
-    ]
-        .spacing(20)
-        .padding(24);
+    let projects_area: Element<'_, Message> = if projects.is_empty() {
+        container(
+            column![
+                crate::icons::folder(28.0, theme::text_muted()),
+                text("Chưa có dự án nào.").size(15).color(theme::text_secondary()),
+                text("Tạo dự án để gắn vào các thẻ Kanban của bạn.")
+                    .size(12)
+                    .color(theme::text_muted()),
+                button(
+                    row![
+                        crate::icons::plus(14.0, Color::WHITE),
+                        text("Tạo dự án đầu tiên").size(13).color(Color::WHITE),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+                )
+                .style(theme::primary_button)
+                .padding([10, 18])
+                .on_press(Message::OpenModal(ActiveModal::ProjectForm(None))),
+            ]
+            .spacing(12)
+            .align_x(Alignment::Center),
+        )
+        .padding(48)
+        .style(theme::empty_state)
+        .into()
+    } else {
+        project_cards.wrap().into()
+    };
 
-    container(scrollable(content))
+    let content = column![header, projects_area]
+        .spacing(22)
+        .padding(28)
+        .width(Length::Fill);
+
+    container(scrollable(content).style(theme::scrollable))
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(|_t| container::Style {
-            background: Some(iced::Background::Color(Color::from_rgb8(248, 250, 252))),
-            ..Default::default()
-        })
+        .style(theme::app_background)
         .into()
 }

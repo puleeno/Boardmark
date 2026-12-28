@@ -97,6 +97,13 @@ fn vi(key: &str) -> Option<&'static str> {
         "Cancel" => "Hủy",
         "List name..." => "Tên danh sách...",
         "Add list" => "Thêm danh sách",
+        "Edit list" => "Sửa danh sách",
+        "List name" => "Tên danh sách",
+        "List not found" => "Không tìm thấy danh sách",
+        "Delete list" => "Xóa danh sách",
+        "WIP limit (0 = no limit)" => "Giới hạn WIP (0 = không giới hạn)",
+        "Archived lists" => "Danh sách đã lưu trữ",
+        "No archived items." => "Chưa có mục nào được lưu trữ.",
 
         // ---- Priority ----
         "Urgent" => "Khẩn cấp",

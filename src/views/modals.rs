@@ -47,6 +47,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         ActiveModal::CollectionForm(col_id) => view_collection_modal(app, col_id.as_deref()),
         ActiveModal::ProjectForm(proj_id) => view_project_modal(app, proj_id.as_deref()),
         ActiveModal::ArchivedCards => view_archived_modal(app),
+        ActiveModal::ListForm(list_id) => view_list_form(app, list_id),
         ActiveModal::CardMenu(card_id) => view_card_menu(app, card_id),
         ActiveModal::BookmarkMenu(bm_id) => view_bookmark_menu(app, bm_id),
         ActiveModal::NoteMenu(note_id) => view_note_menu(app, note_id),
@@ -799,6 +800,73 @@ fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> El
     .into()
 }
 
+fn view_list_form<'a>(app: &'a BoardmarkApp, list_id: &'a str) -> Element<'a, Message> {
+    let lang = app.lang();
+    let Some(list) = app.data.lists.iter().find(|l| l.id == list_id) else {
+        return container(
+            text(i18n::tr(lang, "List not found"))
+                .size(14)
+                .color(theme::text_secondary()),
+        )
+        .padding(24)
+        .into();
+    };
+    let archived = list.archived;
+    let id = list.id.clone();
+
+    column![
+        modal_header(lang, i18n::tr(lang, "Edit list")),
+        column![
+            field_label(i18n::tr(lang, "List name")),
+            styled_input(
+                i18n::tr(lang, "List name..."),
+                &app.list_title_input,
+                Message::ListTitleChanged,
+            ),
+        ]
+        .spacing(6),
+        column![
+            field_label(i18n::tr(lang, "WIP limit (0 = no limit)")),
+            styled_input("5", &app.list_wip_input, Message::ListWipChanged),
+        ]
+        .spacing(6),
+        row![
+            button(
+                text(i18n::tr(lang, if archived { "Restore" } else { "Archive" }))
+                    .size(12)
+                    .color(theme::text_secondary()),
+            )
+            .style(theme::ghost_button)
+            .padding([9, 13])
+            .on_press(Message::ArchiveList(id.clone())),
+            button(
+                row![
+                    crate::icons::trash(13.0, Color::WHITE),
+                    text(i18n::tr(lang, "Delete list")).size(12).color(Color::WHITE),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .style(theme::danger_button)
+            .padding([9, 14])
+            .on_press(Message::DeleteList(id.clone())),
+            iced::widget::horizontal_space(),
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
+                .style(theme::ghost_button)
+                .padding([10, 15])
+                .on_press(Message::CloseModal),
+            button(text(i18n::tr(lang, "Save changes")).size(13).color(Color::WHITE))
+                .style(theme::primary_button)
+                .padding([10, 18])
+                .on_press(Message::SaveList),
+        ]
+        .spacing(10),
+    ]
+    .spacing(16)
+    .padding(24)
+    .into()
+}
+
 fn view_archived_modal(app: &BoardmarkApp) -> Element<'_, Message> {
     let lang = app.lang();
     let mut cards: Vec<_> = app
@@ -808,7 +876,16 @@ fn view_archived_modal(app: &BoardmarkApp) -> Element<'_, Message> {
         .filter(|c| c.archived && c.board_id == app.active_board_id)
         .collect();
     cards.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-    let is_empty = cards.is_empty();
+
+    let mut lists: Vec<_> = app
+        .data
+        .lists
+        .iter()
+        .filter(|l| l.board_id == app.active_board_id && l.archived)
+        .collect();
+    lists.sort_by_key(|l| l.position);
+
+    let is_empty = cards.is_empty() && lists.is_empty();
 
     let list_name = |list_id: &str| -> String {
         app.data
@@ -854,11 +931,65 @@ fn view_archived_modal(app: &BoardmarkApp) -> Element<'_, Message> {
         );
     }
 
+    if !lists.is_empty() {
+        list_col = list_col.push(
+            container(
+                text(i18n::tr(lang, "Archived lists"))
+                    .size(12)
+                    .color(theme::text_muted()),
+            )
+            .padding([6.0, 2.0]),
+        );
+        for list in lists {
+            list_col = list_col.push(
+                container(
+                    row![
+                        column![
+                            text(&list.title).size(13).color(theme::text_primary()),
+                            text(i18n::trf(
+                                lang,
+                                "{0} cards",
+                                &[&app
+                                    .data
+                                    .cards
+                                    .iter()
+                                    .filter(|c| c.list_id == list.id)
+                                    .count()
+                                    .to_string()],
+                            ))
+                            .size(11)
+                            .color(theme::text_muted()),
+                        ]
+                        .spacing(2)
+                        .width(Length::Fill),
+                        button(
+                            text(i18n::tr(lang, "Restore"))
+                                .size(12)
+                                .color(theme::accent_text()),
+                        )
+                        .style(theme::ghost_button)
+                        .padding([7, 12])
+                        .on_press(Message::ArchiveList(list.id.clone())),
+                        button(crate::icons::trash(13.0, theme::danger()))
+                            .style(theme::ghost_button)
+                            .padding(8)
+                            .on_press(Message::DeleteList(list.id.clone())),
+                    ]
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .padding([10, 12])
+                    .width(Length::Fill),
+                )
+                .style(theme::glass_card),
+            );
+        }
+    }
+
     let body: Element<'_, Message> = if is_empty {
         container(
             column![
                 crate::icons::archive(28.0, theme::text_muted()),
-                text(i18n::tr(lang, "No archived cards."))
+                text(i18n::tr(lang, "No archived items."))
                     .size(14)
                     .color(theme::text_secondary()),
             ]
@@ -877,7 +1008,7 @@ fn view_archived_modal(app: &BoardmarkApp) -> Element<'_, Message> {
     };
 
     column![
-        modal_header(lang, i18n::tr(lang, "Archived cards")),
+        modal_header(lang, i18n::tr(lang, "Archived")),
         body,
     ]
     .spacing(16)

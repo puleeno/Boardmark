@@ -60,7 +60,13 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .cards
         .iter()
         .filter(|c| c.archived && c.board_id == app.active_board_id)
-        .count();
+        .count()
+        + app
+            .data
+            .lists
+            .iter()
+            .filter(|l| l.archived && l.board_id == app.active_board_id)
+            .count();
     let archive_btn = button(
         row![
             crate::icons::archive(14.0, theme::text_secondary()),
@@ -153,6 +159,10 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                     theme::surface_strong(),
                     theme::text_secondary(),
                 )),
+            button(crate::icons::pencil(13.0, theme::text_muted()))
+                .style(theme::ghost_button)
+                .padding(5)
+                .on_press(Message::OpenModal(ActiveModal::ListForm(list.id.clone()))),
             button(crate::icons::x(13.0, theme::text_muted()))
                 .style(theme::ghost_button)
                 .padding(5)

@@ -27,6 +27,7 @@ pub enum ActiveModal {
     CollectionForm(Option<String>),
     ProjectForm(Option<String>),
     ArchivedCards,
+    ListForm(String), // chỉnh sửa list (cột kanban)
     CardMenu(String),
     BookmarkMenu(String),
     NoteMenu(String),
@@ -119,6 +120,8 @@ pub struct BoardmarkApp {
     pub adding_list: bool,
     pub adding_card_list_id: Option<String>,
     pub new_card_title: String,
+    pub list_title_input: String,
+    pub list_wip_input: String,
 
     // Card Detail Modal inputs
     pub card_title_input: String,
@@ -217,6 +220,10 @@ pub enum Message {
     NewListTitleChanged(String),
     SubmitAddList,
     DeleteList(String),
+    ListTitleChanged(String),
+    ListWipChanged(String),
+    SaveList,
+    ArchiveList(String),
 
     // Kanban Cards
     StartAddCard(String),
@@ -350,6 +357,8 @@ impl BoardmarkApp {
             adding_list: false,
             adding_card_list_id: None,
             new_card_title: String::new(),
+            list_title_input: String::new(),
+            list_wip_input: String::new(),
 
             card_title_input: String::new(),
             card_desc_input: String::new(),
@@ -717,6 +726,16 @@ impl BoardmarkApp {
                         self.project_desc_input.clear();
                         self.project_color_input = PROJECT_COLORS[0].to_string();
                     }
+                    ActiveModal::ListForm(id) => {
+                        if let Some(l) = self.data.lists.iter().find(|l| &l.id == id) {
+                            self.list_title_input = l.title.clone();
+                            self.list_wip_input = if l.wip_limit > 0 {
+                                l.wip_limit.to_string()
+                            } else {
+                                String::new()
+                            };
+                        }
+                    }
                     ActiveModal::CommandPalette => {
                         self.command_query.clear();
                     }
@@ -772,6 +791,41 @@ impl BoardmarkApp {
             Message::DeleteList(list_id) => {
                 self.data.lists.retain(|l| l.id != list_id);
                 self.data.cards.retain(|c| c.list_id != list_id);
+                if matches!(self.active_modal, ActiveModal::ListForm(ref id) if *id == list_id) {
+                    self.active_modal = ActiveModal::None;
+                }
+                self.save();
+            }
+            Message::ListTitleChanged(v) => self.list_title_input = v,
+            Message::ListWipChanged(v) => self.list_wip_input = v,
+            Message::SaveList => {
+                if let ActiveModal::ListForm(ref id) = self.active_modal {
+                    let title = self.list_title_input.trim().to_string();
+                    if !title.is_empty() {
+                        let wip = self
+                            .list_wip_input
+                            .trim()
+                            .parse::<i64>()
+                            .unwrap_or(0)
+                            .max(0);
+                        if let Some(l) = self.data.lists.iter_mut().find(|l| &l.id == id) {
+                            l.title = title;
+                            l.wip_limit = wip;
+                            l.updated_at = Utc::now().timestamp();
+                        }
+                        self.active_modal = ActiveModal::None;
+                        self.save();
+                    }
+                }
+            }
+            Message::ArchiveList(list_id) => {
+                if let Some(l) = self.data.lists.iter_mut().find(|l| l.id == list_id) {
+                    l.archived = !l.archived;
+                    l.updated_at = Utc::now().timestamp();
+                }
+                if matches!(self.active_modal, ActiveModal::ListForm(ref id) if *id == list_id) {
+                    self.active_modal = ActiveModal::None;
+                }
                 self.save();
             }
 
@@ -1450,6 +1504,7 @@ impl BoardmarkApp {
                             ActiveModal::ProjectForm(_) => Some(Message::SaveProject),
                             ActiveModal::BookmarkForm(_) => Some(Message::SaveBookmark),
                             ActiveModal::CollectionForm(_) => Some(Message::SaveCollection),
+                            ActiveModal::ListForm(_) => Some(Message::SaveList),
                             _ => None,
                         };
                         if let Some(m) = submit {
@@ -1684,6 +1739,15 @@ impl BoardmarkApp {
                     return false;
                 }
                 if c.archived {
+                    return false;
+                }
+                // Cards inside an archived list are hidden along with it.
+                if self
+                    .data
+                    .lists
+                    .iter()
+                    .any(|l| l.id == c.list_id && l.archived)
+                {
                     return false;
                 }
                 if let Some(r) = &results {

@@ -885,6 +885,31 @@ fn view_archived_modal(app: &BoardmarkApp) -> Element<'_, Message> {
     .into()
 }
 
+fn truncate_title(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    format!("{}…", s.chars().take(max.saturating_sub(1)).collect::<String>())
+}
+
+/// Slim header for context menus: truncated title + close button only
+/// (no keyboard hint — menus have no submit action).
+fn menu_header<'a>(title: String) -> Element<'a, Message> {
+    row![
+        text(truncate_title(&title, 36))
+            .size(15)
+            .color(theme::text_primary()),
+        iced::widget::horizontal_space(),
+        button(crate::icons::x(14.0, theme::text_secondary()))
+            .style(theme::ghost_button)
+            .padding(7)
+            .on_press(Message::CloseModal),
+    ]
+    .spacing(8)
+    .align_y(Alignment::Center)
+    .into()
+}
+
 fn menu_item<'a>(
     icon: iced::widget::svg::Svg<'static>,
     label: String,
@@ -925,7 +950,7 @@ fn view_card_menu<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, Me
     let id = card.id.clone();
 
     column![
-        modal_header(lang, title),
+        menu_header(title),
         column![
             menu_item(
                 crate::icons::kanban(15.0, theme::accent_text()),
@@ -980,7 +1005,7 @@ fn view_bookmark_menu<'a>(app: &'a BoardmarkApp, bm_id: &'a str) -> Element<'a, 
     let archived = bm.archived;
 
     column![
-        modal_header(lang, title),
+        menu_header(title),
         column![
             menu_item(
                 crate::icons::external(15.0, theme::accent_text()),
@@ -1040,7 +1065,7 @@ fn view_note_menu<'a>(app: &'a BoardmarkApp, note_id: &'a str) -> Element<'a, Me
     let pinned = note.pinned;
 
     column![
-        modal_header(lang, title),
+        menu_header(title),
         column![
             menu_item(
                 crate::icons::note(15.0, theme::accent_text()),

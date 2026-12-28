@@ -71,8 +71,25 @@ pub fn parse_trello_json(
     owner_id: &str,
     default_project_id: &str,
 ) -> Result<ImportedTrelloData, String> {
-    let trello: TrelloBoard =
-        serde_json::from_str(json_str).map_err(|e| format!("Failed to parse Trello JSON: {}", e))?;
+    let value: serde_json::Value = serde_json::from_str(json_str)
+        .map_err(|e| format!("Failed to parse Trello JSON: {}", e))?;
+
+    // The board export has top-level "lists"/"cards" arrays. An account data
+    // export (me.json) only has board metadata — detect it and explain.
+    if value.get("lists").is_none() && value.get("cards").is_none() {
+        if value.get("boards").is_some() || value.get("memberType").is_some() {
+            return Err(
+                "This looks like a Trello account export, which has no card data. \
+                 Open the board itself, click Show menu → Print and export → \
+                 Export as JSON, then import that file."
+                    .to_string(),
+            );
+        }
+        return Err("No lists or cards found in this JSON file.".to_string());
+    }
+
+    let trello: TrelloBoard = serde_json::from_value(value)
+        .map_err(|e| format!("Failed to parse Trello JSON: {}", e))?;
 
     let now = Utc::now().timestamp();
     let board_id = Uuid::new_v4().to_string();
@@ -168,71 +185,4 @@ pub fn parse_trello_json(
         cards,
         checklists,
     })
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct TrelloBoardSummary {
-    pub id: String,
-    pub name: String,
-}
-
-pub async fn fetch_trello_boards(
-    api_key: String,
-    token: String,
-) -> Result<Vec<TrelloBoardSummary>, String> {
-    if api_key.trim().is_empty() || token.trim().is_empty() {
-        return Err("Please enter your Trello API Key and Token.".to_string());
-    }
-    let url = format!(
-        "https://api.trello.com/1/members/me/boards?filter=open&fields=id,name&key={}&token={}",
-        api_key.trim(),
-        token.trim()
-    );
-    let resp = reqwest::get(&url)
-        .await
-        .map_err(|e| format!("Failed to connect to Trello API: {}", e))?;
-    if !resp.status().is_success() {
-        return Err(format!("Trello API returned an error: {}", resp.status()));
-    }
-    resp.json::<Vec<TrelloBoardSummary>>()
-        .await
-        .map_err(|e| format!("Failed to read board list: {}", e))
-}
-
-pub fn extract_trello_board_id(input: &str) -> String {
-    let trimmed = input.trim();
-    if let Some(rest) = trimmed.split("/b/").nth(1) {
-        return rest.split('/').next().unwrap_or(trimmed).to_string();
-    }
-    trimmed.to_string()
-}
-
-pub async fn fetch_trello_board_from_api(
-    api_key: String,
-    token: String,
-    board_input: String,
-) -> Result<String, String> {
-    let board_id = extract_trello_board_id(&board_input);
-    if board_id.is_empty() || api_key.trim().is_empty() || token.trim().is_empty() {
-        return Err("Please enter API Key, Token and Board ID/URL.".to_string());
-    }
-
-    let url = format!(
-        "https://api.trello.com/1/boards/{}?lists=open&cards=open&checklists=all&key={}&token={}",
-        board_id,
-        api_key.trim(),
-        token.trim()
-    );
-
-    let resp = reqwest::get(&url)
-        .await
-        .map_err(|e| format!("Failed to connect to Trello API: {}", e))?;
-
-    if !resp.status().is_success() {
-        return Err(format!("Trello API returned an error: {}", resp.status()));
-    }
-
-    resp.text()
-        .await
-        .map_err(|e| format!("Failed to read Trello API data: {}", e))
 }

@@ -176,13 +176,8 @@ pub struct BoardmarkApp {
     last_titlebar_press: Option<std::time::Instant>,
     pub window_state: storage::WindowState,
 
-    // Trello API Import
-    pub trello_api_key: String,
-    pub trello_token: String,
-    pub trello_board_input: String,
-    pub trello_boards: Vec<crate::trello_import::TrelloBoardSummary>,
+    // Trello JSON import
     pub trello_error: Option<String>,
-    pub trello_loading: bool,
 
     // Notes
     pub active_note_id: Option<String>,
@@ -317,14 +312,6 @@ pub enum Message {
     WindowEvent(iced::window::Event),
     ImportTrelloFile,
     TrelloFilePicked(Option<String>),
-    TrelloApiKeyChanged(String),
-    TrelloTokenChanged(String),
-    TrelloBoardInputChanged(String),
-    FetchTrelloBoards,
-    TrelloBoardsFetched(Result<Vec<crate::trello_import::TrelloBoardSummary>, String>),
-    ImportTrelloBoardById(String),
-    SubmitTrelloApiImport,
-    TrelloApiFetched(Result<String, String>),
 
     // Notes
     SelectNote(String),
@@ -412,12 +399,7 @@ impl BoardmarkApp {
             last_drag_end: None,
             last_titlebar_press: None,
             window_state: storage::load_window_state(),
-            trello_api_key: String::new(),
-            trello_token: String::new(),
-            trello_board_input: String::new(),
-            trello_boards: Vec::new(),
             trello_error: None,
-            trello_loading: false,
 
             active_note_id: None,
             note_search: String::new(),
@@ -1573,76 +1555,7 @@ impl BoardmarkApp {
                 );
             }
             Message::TrelloFilePicked(Some(json_str)) => {
-                let uid = self.current_uid();
-                let default_proj = self
-                    .data
-                    .projects
-                    .iter()
-                    .find(|p| p.is_default)
-                    .or_else(|| self.data.projects.first())
-                    .map(|p| p.id.clone())
-                    .unwrap_or_default();
-                if let Ok(imported) =
-                    crate::trello_import::parse_trello_json(&json_str, &uid, &default_proj)
-                {
-                    self.absorb_trello_import(imported);
-                }
-            }
-            Message::TrelloFilePicked(None) => {}
-            Message::TrelloApiKeyChanged(v) => {
-                self.trello_api_key = v;
                 self.trello_error = None;
-            }
-            Message::TrelloTokenChanged(v) => {
-                self.trello_token = v;
-                self.trello_error = None;
-            }
-            Message::TrelloBoardInputChanged(v) => {
-                self.trello_board_input = v;
-                self.trello_error = None;
-            }
-            Message::FetchTrelloBoards => {
-                self.trello_loading = true;
-                self.trello_error = None;
-                let key = self.trello_api_key.clone();
-                let token = self.trello_token.clone();
-                return Task::perform(
-                    crate::trello_import::fetch_trello_boards(key, token),
-                    Message::TrelloBoardsFetched,
-                );
-            }
-            Message::TrelloBoardsFetched(Ok(boards)) => {
-                self.trello_loading = false;
-                self.trello_boards = boards;
-            }
-            Message::TrelloBoardsFetched(Err(e)) => {
-                self.trello_loading = false;
-                self.trello_error = Some(e);
-            }
-            Message::ImportTrelloBoardById(board_id) => {
-                self.trello_board_input = board_id.clone();
-                self.trello_loading = true;
-                self.trello_error = None;
-                let key = self.trello_api_key.clone();
-                let token = self.trello_token.clone();
-                return Task::perform(
-                    crate::trello_import::fetch_trello_board_from_api(key, token, board_id),
-                    Message::TrelloApiFetched,
-                );
-            }
-            Message::SubmitTrelloApiImport => {
-                self.trello_loading = true;
-                self.trello_error = None;
-                let key = self.trello_api_key.clone();
-                let token = self.trello_token.clone();
-                let board = self.trello_board_input.clone();
-                return Task::perform(
-                    crate::trello_import::fetch_trello_board_from_api(key, token, board),
-                    Message::TrelloApiFetched,
-                );
-            }
-            Message::TrelloApiFetched(Ok(json_str)) => {
-                self.trello_loading = false;
                 let uid = self.current_uid();
                 let default_proj = self
                     .data
@@ -1662,10 +1575,7 @@ impl BoardmarkApp {
                     }
                 }
             }
-            Message::TrelloApiFetched(Err(e)) => {
-                self.trello_loading = false;
-                self.trello_error = Some(e);
-            }
+            Message::TrelloFilePicked(None) => {}
             Message::SelectNote(id) => {
                 if matches!(self.active_modal, ActiveModal::NoteMenu(_)) {
                     self.active_modal = ActiveModal::None;

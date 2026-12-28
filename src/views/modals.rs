@@ -1235,56 +1235,14 @@ fn view_trello_import_modal(app: &BoardmarkApp) -> Element<'_, Message> {
         ))
         .size(12)
         .color(theme::text_muted()),
-        styled_input("Trello API Key...", &app.trello_api_key, Message::TrelloApiKeyChanged),
-        styled_input("Trello Token...", &app.trello_token, Message::TrelloTokenChanged),
-        row![
-            button(
-                text(i18n::tr(lang, "Fetch board list"))
-                    .size(12)
-                    .color(theme::accent_text()),
-            )
-                .style(theme::ghost_button)
-                .padding([9, 14])
-                .on_press(Message::FetchTrelloBoards),
-            styled_input(
-                i18n::tr(lang, "Or enter Board URL / ID..."),
-                &app.trello_board_input,
-                Message::TrelloBoardInputChanged,
-            ),
-        ]
-        .spacing(10)
-        .align_y(Alignment::Center),
+        text(i18n::tr(
+            lang,
+            "In Trello, open your board, click Show menu, then Print and export → Export as JSON.",
+        ))
+        .size(12)
+        .color(theme::text_muted()),
     ]
     .spacing(12);
-
-    if !app.trello_boards.is_empty() {
-        let mut boards_list = column![].spacing(6);
-        for b in &app.trello_boards {
-            boards_list = boards_list.push(
-                button(
-                    row![
-                        crate::icons::kanban(14.0, theme::accent_text()),
-                        text(&b.name).size(13).color(theme::text_primary()),
-                    ]
-                    .spacing(9)
-                    .align_y(Alignment::Center),
-                )
-                .style(theme::ghost_button)
-                .width(Length::Fill)
-                .padding([9, 12])
-                .on_press(Message::ImportTrelloBoardById(b.id.clone())),
-            );
-        }
-        content = content.push(
-            column![
-                field_label(i18n::tr(lang, "Select board to import:")),
-                scrollable(boards_list)
-                    .style(theme::scrollable)
-                    .height(Length::Fixed(170.0)),
-            ]
-            .spacing(6),
-        );
-    }
 
     if let Some(err) = &app.trello_error {
         content = content.push(
@@ -1298,34 +1256,20 @@ fn view_trello_import_modal(app: &BoardmarkApp) -> Element<'_, Message> {
         );
     }
 
-    let api_btn_label = if app.trello_loading {
-        i18n::tr(lang, "Loading from Trello API...")
-    } else {
-        i18n::tr(lang, "Import via Trello API")
-    };
-
     content = content.push(
-        row![
-            button(
-                row![
-                    crate::icons::external(13.0, theme::text_secondary()),
-                    text(i18n::tr(lang, "Choose JSON file..."))
-                        .size(12)
-                        .color(theme::text_secondary()),
-                ]
-                .spacing(6)
-                .align_y(Alignment::Center),
-            )
-            .style(theme::ghost_button)
-            .padding([9, 14])
-            .on_press(Message::ImportTrelloFile),
-            iced::widget::horizontal_space(),
-            button(text(api_btn_label).size(13).color(Color::WHITE))
-                .style(theme::primary_button)
-                .padding([10, 18])
-                .on_press(Message::SubmitTrelloApiImport),
-        ]
-        .spacing(10),
+        button(
+            row![
+                crate::icons::external(13.0, theme::text_secondary()),
+                text(i18n::tr(lang, "Choose JSON file..."))
+                    .size(12)
+                    .color(theme::text_secondary()),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::ghost_button)
+        .padding([9, 14])
+        .on_press(Message::ImportTrelloFile),
     );
 
     scrollable(content.padding(24))

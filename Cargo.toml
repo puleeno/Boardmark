@@ -16,7 +16,6 @@ tokio = { version = "1", features = ["full"] }
 libsql = "0.6"
 dotenvy = "0.15"
 rfd = "0.15"
-reqwest = { version = "0.12", features = ["json"] }
 tantivy = "0.24"
 unicode-normalization = "0.1.26"
 

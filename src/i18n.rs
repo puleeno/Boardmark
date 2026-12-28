@@ -286,11 +286,9 @@ fn vi(key: &str) -> Option<&'static str> {
         "Lists and cards will be merged into the current Kanban board." => {
             "Danh sách và thẻ sẽ được gộp vào bảng Kanban hiện tại."
         }
-        "Fetch board list" => "Tải danh sách Board",
-        "Or enter Board URL / ID..." => "Hoặc nhập Board URL / ID...",
-        "Select board to import:" => "Chọn Board muốn import:",
-        "Loading from Trello API..." => "Đang tải từ Trello API...",
-        "Import via Trello API" => "Import qua Trello API",
+        "In Trello, open your board, click Show menu, then Print and export → Export as JSON." => {
+            "Trong Trello, mở board, bấm Show menu, rồi Print and export → Export as JSON."
+        }
         "Choose JSON file..." => "Chọn file JSON...",
 
         // ---- Misc ----

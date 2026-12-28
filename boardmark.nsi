@@ -7,13 +7,15 @@ Unicode true
 !define APP_URL "https://boardmark.app"
 !define APP_HELP_URL "https://boardmark.app/help"
 !define APP_UPDATE_URL "https://boardmark.app/update"
-!define APP_ICON "assets\images\app_logo.svg"
+!define APP_ICON "assets\images\Appicon.svg"
 
 !define INSTALLER_NAME "Boardmark-Setup-${APP_VERSION}.exe"
 !define INSTALL_REGISTRY_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 !define INSTALL_REGISTRY_WOW64_32_KEY "Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 
 !define MUI_ABORTWARNING
+!define MUI_ICON "assets\images\Appicon.ico"
+!define MUI_UNICON "assets\images\Appicon.ico"
 
 !include "MUI2.nsh"
 !include "x64.nsh"

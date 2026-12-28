@@ -1,6 +1,6 @@
 use chrono::{Datelike, Local, Utc};
 use iced::widget::{button, column, container, mouse_area, row, stack, text, text_editor};
-use iced::{Alignment, Color, Element, Length, Subscription, Task};
+use iced::{Alignment, Color, Element, Length, Point, Subscription, Task};
 use uuid::Uuid;
 
 use crate::models::bookmark::{
@@ -166,9 +166,10 @@ pub struct BoardmarkApp {
     // Drag & drop card between lists
     pub drag_card_id: Option<String>,
     pub drag_hover_list: Option<String>,
-    drag_active: bool,
+    pub drag_active: bool,
     drag_moved: bool,
     pub hovered_card_id: Option<String>,
+    pub drag_cursor: Option<Point>,
     last_drag_end: Option<std::time::Instant>,
     last_titlebar_press: Option<std::time::Instant>,
     pub window_state: storage::WindowState,
@@ -290,6 +291,7 @@ pub enum Message {
     CardRelease(String),
     CardHoverEnter(String),
     CardHoverExit,
+    DragCursorMove(Point),
     ColumnRelease(String),
     ListDragEnter(String),
     ListDragExit,
@@ -400,6 +402,7 @@ impl BoardmarkApp {
             drag_active: false,
             drag_moved: false,
             hovered_card_id: None,
+            drag_cursor: None,
             last_drag_end: None,
             last_titlebar_press: None,
             window_state: storage::load_window_state(),
@@ -454,7 +457,11 @@ impl BoardmarkApp {
     }
 
     fn save(&mut self) {
-        self.search_engine.reindex(&self.data);
+        // Skip the (relatively expensive) search reindex while a drag is in
+        // progress; it runs on the first save after the drag ends.
+        if !self.drag_active {
+            self.search_engine.reindex(&self.data);
+        }
         self.pending_save = true;
     }
 
@@ -490,29 +497,56 @@ impl BoardmarkApp {
         }
     }
 
-    fn commit_card_move(&mut self, card_id: &str, target_list_id: String) {
-        let unchanged = self
-            .data
-            .cards
-            .iter()
-            .any(|c| c.id == card_id && c.list_id == target_list_id);
-        if unchanged {
+    /// Commits the pending drag & drop: moves `card_id` into the column the
+    /// cursor is over (`drag_hover_list`), inserting before the hovered card
+    /// or at the end. Callers must clear `drag_active` first so the trailing
+    /// `save()` reindexes the search engine.
+    fn commit_drag_drop(&mut self, card_id: &str) {
+        let Some(list_id) = self.drag_hover_list.clone() else {
             return;
-        }
-        let max_pos = self
-            .data
-            .cards
-            .iter()
-            .filter(|c| c.list_id == target_list_id)
-            .map(|c| c.position)
-            .max()
-            .unwrap_or(0);
+        };
+        let before = self.hovered_card_id.as_deref().and_then(|hid| {
+            self.data
+                .cards
+                .iter()
+                .find(|c| c.id == hid && c.list_id == list_id)
+                .map(|c| c.id.clone())
+        });
+        self.reorder_card_in_list(card_id, &list_id, before.as_deref());
+    }
+
+    fn reorder_card_in_list(
+        &mut self,
+        card_id: &str,
+        list_id: &str,
+        before_id: Option<&str>,
+    ) {
+        let mut ids: Vec<String> = {
+            let mut cards: Vec<&BoardCard> = self
+                .data
+                .cards
+                .iter()
+                .filter(|c| c.list_id == list_id && c.id != card_id)
+                .collect();
+            cards.sort_by_key(|c| c.position);
+            cards.into_iter().map(|c| c.id.clone()).collect()
+        };
+        let insert_idx = match before_id {
+            Some(b) => ids.iter().position(|id| id == b).unwrap_or(ids.len()),
+            None => ids.len(),
+        };
+        ids.insert(insert_idx, card_id.to_string());
+
         if let Some(card) = self.data.cards.iter_mut().find(|c| c.id == card_id) {
-            card.list_id = target_list_id;
-            card.position = max_pos + 1000;
+            card.list_id = list_id.to_string();
             card.updated_at = Utc::now().timestamp();
-            self.save();
         }
+        for (i, id) in ids.iter().enumerate() {
+            if let Some(c) = self.data.cards.iter_mut().find(|c| c.id == *id) {
+                c.position = (i as i64 + 1) * 1000;
+            }
+        }
+        self.save();
     }
 
     fn main_board_id(&self) -> String {
@@ -1242,6 +1276,9 @@ impl BoardmarkApp {
                 self.drag_moved = false;
                 self.drag_hover_list = None;
             }
+            Message::DragCursorMove(point) => {
+                self.drag_cursor = Some(point);
+            }
             Message::CardHoverEnter(card_id) => {
                 self.hovered_card_id = Some(card_id);
             }
@@ -1250,45 +1287,38 @@ impl BoardmarkApp {
             }
             Message::CardRelease(released_card_id) => {
                 if let Some(dragged_id) = self.drag_card_id.take() {
-                    let was_moved = self.drag_moved;
-                    self.drag_active = false;
-                    self.drag_moved = false;
-                    self.drag_hover_list = None;
-                    if was_moved {
-                        // Dropped onto another card → move to that card's list.
-                        if let Some(target) = self
-                            .data
-                            .cards
-                            .iter()
-                            .find(|c| c.id == released_card_id)
-                            .map(|c| c.list_id.clone())
-                        {
-                            self.commit_card_move(&dragged_id, target);
+                    if self.drag_moved {
+                        self.drag_active = false;
+                        self.commit_drag_drop(&dragged_id);
+                        self.drag_moved = false;
+                        self.drag_hover_list = None;
+                    } else {
+                        self.drag_active = false;
+                        self.drag_hover_list = None;
+                        if dragged_id == released_card_id {
+                            // Plain click → open card details.
+                            self.open_card_detail(&dragged_id);
                         }
-                    } else if dragged_id == released_card_id {
-                        // Plain click → open card details.
-                        self.open_card_detail(&dragged_id);
                     }
                 }
             }
-            Message::ColumnRelease(list_id) => {
+            Message::ColumnRelease(_list_id) => {
+                // Released over column background (not a card).
                 if let Some(dragged_id) = self.drag_card_id.take() {
                     if self.drag_moved {
-                        self.commit_card_move(&dragged_id, list_id);
+                        self.drag_active = false;
+                        self.commit_drag_drop(&dragged_id);
+                    } else {
+                        self.drag_active = false;
                     }
-                    self.drag_active = false;
                     self.drag_moved = false;
                     self.drag_hover_list = None;
                 }
             }
             Message::ListDragEnter(list_id) => {
                 if self.drag_active {
-                    self.drag_hover_list = Some(list_id.clone());
+                    self.drag_hover_list = Some(list_id);
                     self.drag_moved = true;
-                    // Live move: card jumps to the target column while dragging.
-                    if let Some(dragged_id) = self.drag_card_id.clone() {
-                        self.commit_card_move(&dragged_id, list_id);
-                    }
                 }
             }
             Message::ListDragExit => {
@@ -1297,12 +1327,17 @@ impl BoardmarkApp {
                 }
             }
             Message::GlobalMouseUp => {
-                // Cleanup only — widget-level release messages handle the commit.
-                if self.drag_active {
-                    self.drag_active = false;
+                // Release outside any column/card: commit or cancel the drag.
+                if self.drag_card_id.is_some() {
+                    let dragged_id = self.drag_card_id.take().unwrap();
                     if self.drag_moved {
+                        self.drag_active = false;
                         self.last_drag_end = Some(std::time::Instant::now());
+                        self.commit_drag_drop(&dragged_id);
+                    } else {
+                        self.drag_active = false;
                     }
+                    self.drag_moved = false;
                     self.drag_hover_list = None;
                 }
             }

@@ -294,6 +294,39 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .width(Length::Fill)
         .height(Length::Fill);
 
+    // Floating drag ghost: a copy of the dragged card that follows the cursor.
+    let ghost_layer: Element<'_, Message> = match (
+        app.drag_card_id.as_ref(),
+        app.drag_cursor,
+    ) {
+        (Some(card_id), Some(cursor)) if app.drag_active => {
+            if let Some(card) = app.data.cards.iter().find(|c| &c.id == card_id) {
+                // Center the ghost horizontally on the cursor, slightly above it.
+                let pos = iced::Point::new(cursor.x - 144.0, cursor.y - 28.0);
+                crate::float_layer::FloatAt::new(
+                    pos,
+                    288.0,
+                    card_visual(app, card, true),
+                )
+                .into()
+            } else {
+                container(text("")).into()
+            }
+        }
+        _ => container(text("")).into(),
+    };
+
+    let board_area = mouse_area(
+        stack![foreground, ghost_layer]
+            .width(Length::Fill)
+            .height(Length::Fill),
+    );
+    let board_area = if app.drag_active {
+        board_area.on_move(|p| Message::DragCursorMove(p))
+    } else {
+        board_area
+    };
+
     if let Some(b) = board {
         match b.background_type {
             BackgroundType::Image => {
@@ -310,11 +343,11 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                         ))),
                         ..Default::default()
                     });
-                stack![bg_img, dim, foreground].into()
+                stack![bg_img, dim, board_area].into()
             }
             BackgroundType::Color | BackgroundType::Gradient => {
                 let bg_color = theme::hex_to_color(&b.background_value);
-                container(foreground)
+                container(board_area)
                     .width(Length::Fill)
                     .height(Length::Fill)
                     .style(move |_t| {
@@ -339,11 +372,27 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             }
         }
     } else {
-        foreground.into()
+        board_area.into()
     }
 }
 
 fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a, Message> {
+    let visual = card_visual(app, card, false);
+    mouse_area(visual)
+        .on_press(Message::CardPress(card.id.clone()))
+        .on_release(Message::CardRelease(card.id.clone()))
+        .on_right_press(Message::OpenModal(ActiveModal::CardMenu(card.id.clone())))
+        .on_enter(Message::CardHoverEnter(card.id.clone()))
+        .on_exit(Message::CardHoverExit)
+        .interaction(iced::mouse::Interaction::Pointer)
+        .into()
+}
+
+fn card_visual<'a>(
+    app: &'a BoardmarkApp,
+    card: &'a BoardCard,
+    ghost: bool,
+) -> Element<'a, Message> {
     let lang = app.lang();
     let mut inner = column![].spacing(7);
 
@@ -464,14 +513,17 @@ fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a,
 
     inner = inner.push(meta_row.wrap());
 
-    let card_hovered = app.hovered_card_id.as_deref() == Some(card.id.as_str());
+    let card_hovered = !ghost && app.hovered_card_id.as_deref() == Some(card.id.as_str());
     let card_dragging = app.drag_card_id.as_deref() == Some(card.id.as_str());
-    let card_box = container(inner)
+    container(inner)
         .width(Length::Fill)
         .padding(14)
         .style(move |_t| {
-            let (border_color, bg_alpha) = if card_dragging {
-                (theme::accent(), 0.95_f32)
+            let (border_color, bg_alpha) = if ghost && card_dragging {
+                (theme::accent(), 0.92_f32)
+            } else if card_dragging {
+                // Original card dims in place while its ghost follows the cursor.
+                (theme::border(), 0.35_f32)
             } else if card_hovered {
                 (Color::from_rgba8(139, 124, 255, 0.6), 0.92_f32)
             } else {
@@ -491,14 +543,6 @@ fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a,
                 },
                 text_color: Some(theme::text_primary()),
             }
-        });
-
-    mouse_area(card_box)
-        .on_press(Message::CardPress(card.id.clone()))
-        .on_release(Message::CardRelease(card.id.clone()))
-        .on_right_press(Message::OpenModal(ActiveModal::CardMenu(card.id.clone())))
-        .on_enter(Message::CardHoverEnter(card.id.clone()))
-        .on_exit(Message::CardHoverExit)
-        .interaction(iced::mouse::Interaction::Pointer)
+        })
         .into()
 }

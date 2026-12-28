@@ -4,16 +4,20 @@ use iced::widget::{
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{ActiveModal, BoardmarkApp, Message};
+use crate::i18n;
 use crate::models::kanban::{
-    find_label, format_short_date_vi, get_due_state, BackgroundType, BoardCard,
+    find_label, get_due_state, BackgroundType, BoardCard,
     CardPriority, DueState, ViewMode,
 };
 use crate::theme;
 
 pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
     let board = app.data.boards.first();
 
-    let board_title = board.map(|b| b.title.as_str()).unwrap_or("Bảng Kanban");
+    let board_title = board
+        .map(|b| b.title.as_str())
+        .unwrap_or("Kanban board");
     let total_cards = app
         .filtered_cards()
         .iter()
@@ -21,7 +25,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .count();
 
     // Toolbar
-    let search = text_input("Tìm thẻ...", &app.filters.query)
+    let search = text_input(&i18n::tr(lang, "Search cards..."), &app.filters.query)
         .on_input(Message::FilterQueryChanged)
         .padding([7, 12])
         .width(Length::Fixed(200.0))
@@ -30,7 +34,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
 
     let view_toggle = row![
         button(
-            row![crate::icons::kanban(13.0, theme::text_secondary()), text("Bảng").size(12)]
+            row![crate::icons::kanban(13.0, theme::text_secondary()), text(i18n::tr(lang, "Board")).size(12)]
                 .spacing(6)
                 .align_y(Alignment::Center),
         )
@@ -40,7 +44,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         button(
             row![
                 crate::icons::calendar(13.0, theme::text_secondary()),
-                text("Lịch").size(12),
+                text(i18n::tr(lang, "Calendar")).size(12),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -54,7 +58,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     let settings_btn = button(
         row![
             crate::icons::settings(14.0, theme::text_secondary()),
-            text("Tùy chỉnh").size(12).color(theme::text_secondary()),
+            text(i18n::tr(lang, "Customize")).size(12).color(theme::text_secondary()),
         ]
         .spacing(6)
         .align_y(Alignment::Center),
@@ -66,7 +70,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     let toolbar = row![
         column![
             text(board_title).size(17).color(theme::text_primary()),
-            text(format!("{} thẻ đang mở", total_cards))
+            text(i18n::trf(lang, "{0} open cards", &[&total_cards.to_string()]))
                 .size(11)
                 .color(theme::text_muted()),
         ]
@@ -144,18 +148,18 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         let add_card_area: Element<'_, Message> =
             if app.adding_card_list_id.as_deref() == Some(list.id.as_str()) {
                 column![
-                    text_input("Nhập tiêu đề thẻ...", &app.new_card_title)
+                    text_input(&i18n::tr(lang, "Card title..."), &app.new_card_title)
                         .on_input(Message::NewCardTitleChanged)
                         .on_submit(Message::SubmitAddCard(list.id.clone()))
                         .padding(9)
                         .size(13)
                         .style(theme::input),
                     row![
-                        button(text("Thêm thẻ").size(12))
+                        button(text(i18n::tr(lang, "Add card")).size(12))
                             .style(theme::primary_button)
                             .padding([7, 13])
                             .on_press(Message::SubmitAddCard(list.id.clone())),
-                        button(text("Hủy").size(12).color(theme::text_secondary()))
+                        button(text(i18n::tr(lang, "Cancel")).size(12).color(theme::text_secondary()))
                             .style(theme::ghost_button)
                             .padding([7, 11])
                             .on_press(Message::CancelAddCard),
@@ -168,7 +172,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                 button(
                     row![
                         crate::icons::plus(13.0, theme::accent_text()),
-                        text("Thêm thẻ").size(12).color(theme::accent_text()),
+                        text(i18n::tr(lang, "Add card")).size(12).color(theme::accent_text()),
                     ]
                     .spacing(6)
                     .align_y(Alignment::Center),
@@ -179,6 +183,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                 .on_press(Message::StartAddCard(list.id.clone()))
                 .into()
             };
+
 
         let col_box = container(
             column![
@@ -201,18 +206,18 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     let add_list_box: Element<'_, Message> = if app.adding_list {
         container(
             column![
-                text_input("Tên danh sách...", &app.new_list_title)
+                text_input(&i18n::tr(lang, "List name..."), &app.new_list_title)
                     .on_input(Message::NewListTitleChanged)
                     .on_submit(Message::SubmitAddList)
                     .padding(9)
                     .size(13)
                     .style(theme::input),
                 row![
-                    button(text("Thêm danh sách").size(12))
+                    button(text(i18n::tr(lang, "Add list")).size(12))
                         .style(theme::primary_button)
                         .padding([7, 13])
                         .on_press(Message::SubmitAddList),
-                    button(text("Hủy").size(12).color(theme::text_secondary()))
+                    button(text(i18n::tr(lang, "Cancel")).size(12).color(theme::text_secondary()))
                         .style(theme::ghost_button)
                         .padding([7, 11])
                         .on_press(Message::CancelAddList),
@@ -229,7 +234,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         button(
             row![
                 crate::icons::plus(14.0, theme::accent_text()),
-                text("Thêm danh sách").size(13).color(theme::accent_text()),
+                text(i18n::tr(lang, "Add list")).size(13).color(theme::accent_text()),
             ]
             .spacing(7)
             .align_y(Alignment::Center),
@@ -304,7 +309,8 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     }
 }
 
-fn view_card_item<'a>(_app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a, Message> {
+fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a, Message> {
+    let lang = app.lang();
     let mut inner = column![].spacing(7);
 
     if !card.cover_color.is_empty() {
@@ -323,7 +329,7 @@ fn view_card_item<'a>(_app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a
             if let Some(def) = find_label(lid) {
                 let lc = theme::hex_to_color(def.color);
                 labels_row = labels_row.push(
-                    container(text(def.name).size(10).color(Color::WHITE))
+                    container(text(i18n::tr(lang, def.name)).size(10).color(Color::WHITE))
                         .padding([2, 7])
                         .style(theme::pill_badge(lc, Color::WHITE)),
                 );
@@ -345,7 +351,11 @@ fn view_card_item<'a>(_app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a
     if card.priority != CardPriority::Medium {
         let pc = theme::hex_to_color(card.priority.color_hex());
         meta_row = meta_row.push(
-            container(text(card.priority.label()).size(10).color(Color::WHITE))
+            container(
+                text(i18n::tr(lang, card.priority.label()))
+                    .size(10)
+                    .color(Color::WHITE),
+            )
                 .padding([2, 7])
                 .style(theme::pill_badge(pc, Color::WHITE)),
         );
@@ -372,7 +382,11 @@ fn view_card_item<'a>(_app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a
             ),
         };
         meta_row = meta_row.push(
-            container(text(format_short_date_vi(&card.due_date)).size(11).color(fg))
+            container(
+                text(i18n::format_short_date(lang, &card.due_date))
+                    .size(11)
+                    .color(fg),
+            )
                 .padding([2, 7])
                 .style(theme::pill_badge(bg, fg)),
         );

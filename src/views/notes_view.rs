@@ -2,16 +2,17 @@ use iced::widget::{button, column, container, row, scrollable, text, text_editor
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{BoardmarkApp, Message};
-use crate::models::bookmark::format_bookmark_date_vi;
+use crate::i18n::{self, Lang};
 use crate::theme;
 
 pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
     let sidebar = view_sidebar(app);
 
     let editor_area: Element<'_, Message> = if let Some(note_id) = &app.active_note_id {
         if let Some(note) = app.data.notes.iter().find(|n| &n.id == note_id) {
             let top_actions = row![
-                text_input("Tiêu đề ghi chú...", &app.note_title_input)
+                text_input(&i18n::tr(lang, "Note title..."), &app.note_title_input)
                     .on_input(Message::NoteTitleChanged)
                     .padding([11, 14])
                     .size(19)
@@ -27,7 +28,11 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                                 theme::text_secondary()
                             },
                         ),
-                        text(if note.pinned { "Đã ghim" } else { "Ghim" })
+                        text(if note.pinned {
+                            i18n::tr(lang, "Pinned")
+                        } else {
+                            i18n::tr(lang, "Pin")
+                        })
                             .size(12)
                             .color(if note.pinned {
                                 Color::from_rgb8(251, 191, 36)
@@ -57,9 +62,10 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                         theme::hex_to_color(&note.color),
                         theme::hex_to_color(&note.color),
                     )),
-                text(format!(
-                    "Cập nhật: {}",
-                    format_bookmark_date_vi(note.updated_at)
+                text(i18n::trf(
+                    lang,
+                    "Updated: {0}",
+                    &[&i18n::format_relative_date(lang, note.updated_at)],
                 ))
                 .size(12)
                 .color(theme::text_muted()),
@@ -68,7 +74,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             .align_y(Alignment::Center);
 
             let editor = text_editor(&app.note_content_input)
-                .placeholder("Viết nội dung ghi chú của bạn tại đây...")
+                .placeholder(i18n::tr(lang, "Write your note here..."))
                 .on_action(Message::NoteContentAction)
                 .style(theme::editor)
                 .height(Length::Fill)
@@ -84,10 +90,10 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             .style(theme::glass_card)
             .into()
         } else {
-            empty_state()
+            empty_state(lang)
         }
     } else {
-        empty_state()
+        empty_state(lang)
     };
 
     row![sidebar, editor_area]
@@ -96,17 +102,17 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .into()
 }
 
-fn empty_state<'a>() -> Element<'a, Message> {
+fn empty_state<'a>(lang: Lang) -> Element<'a, Message> {
     container(
         column![
             crate::icons::note(30.0, theme::text_muted()),
-            text("Chọn một ghi chú hoặc tạo ghi chú mới")
+            text(i18n::tr(lang, "Select a note or create a new one"))
                 .size(15)
                 .color(theme::text_secondary()),
             button(
                 row![
                     crate::icons::plus(14.0, Color::WHITE),
-                    text("Tạo ghi chú mới").size(13).color(Color::WHITE),
+                    text(i18n::tr(lang, "New note")).size(13).color(Color::WHITE),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
@@ -127,13 +133,14 @@ fn empty_state<'a>() -> Element<'a, Message> {
 }
 
 fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
     let header = row![
-        text("Ghi chú").size(16).color(theme::text_primary()),
+        text(i18n::tr(lang, "Notes")).size(16).color(theme::text_primary()),
         iced::widget::horizontal_space(),
         button(
             row![
                 crate::icons::plus(13.0, Color::WHITE),
-                text("Mới").size(12).color(Color::WHITE),
+                text(i18n::tr(lang, "New")).size(12).color(Color::WHITE),
             ]
             .spacing(5)
             .align_y(Alignment::Center),
@@ -144,7 +151,7 @@ fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
     ]
     .align_y(Alignment::Center);
 
-    let search = text_input("Tìm ghi chú...", &app.note_search)
+    let search = text_input(&i18n::tr(lang, "Search notes..."), &app.note_search)
         .on_input(Message::NoteSearchChanged)
         .padding([8, 11])
         .size(13)
@@ -174,9 +181,9 @@ fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
     for note in notes {
         let is_active = app.active_note_id.as_deref() == Some(note.id.as_str());
         let title_str = if note.title.trim().is_empty() {
-            "Ghi chú không tiêu đề"
+            i18n::tr(lang, "Untitled note")
         } else {
-            note.title.as_str()
+            note.title.clone()
         };
         let preview: String = note
             .content
@@ -205,7 +212,7 @@ fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
             .spacing(7)
             .align_y(Alignment::Center),
             text(if preview.is_empty() {
-                "Không có nội dung".to_string()
+                i18n::tr(lang, "No content")
             } else {
                 preview
             })

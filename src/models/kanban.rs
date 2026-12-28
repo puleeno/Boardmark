@@ -1,4 +1,4 @@
-use chrono::{Local, NaiveDate};
+use chrono::Local;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,10 +30,10 @@ impl CardPriority {
 
     pub fn label(&self) -> &'static str {
         match self {
-            CardPriority::Urgent => "Khẩn cấp",
-            CardPriority::High => "Cao",
-            CardPriority::Medium => "Trung bình",
-            CardPriority::Low => "Thấp",
+            CardPriority::Urgent => "Urgent",
+            CardPriority::High => "High",
+            CardPriority::Medium => "Medium",
+            CardPriority::Low => "Low",
         }
     }
 
@@ -166,14 +166,14 @@ pub struct LabelDefinition {
 }
 
 pub const BOARD_LABELS: &[LabelDefinition] = &[
-    LabelDefinition { id: "design", name: "Thiết kế", color: "#0F766E" },
-    LabelDefinition { id: "engineering", name: "Kỹ thuật", color: "#1D4ED8" },
-    LabelDefinition { id: "product", name: "Sản phẩm", color: "#4338CA" },
-    LabelDefinition { id: "content", name: "Nội dung", color: "#B45309" },
-    LabelDefinition { id: "customer", name: "Khách hàng", color: "#15803D" },
-    LabelDefinition { id: "qa", name: "Kiểm thử", color: "#BE123C" },
-    LabelDefinition { id: "research", name: "Nghiên cứu", color: "#475569" },
-    LabelDefinition { id: "launch", name: "Ra mắt", color: "#0369A1" },
+    LabelDefinition { id: "design", name: "Design", color: "#0F766E" },
+    LabelDefinition { id: "engineering", name: "Engineering", color: "#1D4ED8" },
+    LabelDefinition { id: "product", name: "Product", color: "#4338CA" },
+    LabelDefinition { id: "content", name: "Content", color: "#B45309" },
+    LabelDefinition { id: "customer", name: "Customer", color: "#15803D" },
+    LabelDefinition { id: "qa", name: "QA", color: "#BE123C" },
+    LabelDefinition { id: "research", name: "Research", color: "#475569" },
+    LabelDefinition { id: "launch", name: "Launch", color: "#0369A1" },
 ];
 
 pub fn find_label(id: &str) -> Option<&'static LabelDefinition> {
@@ -181,25 +181,25 @@ pub fn find_label(id: &str) -> Option<&'static LabelDefinition> {
 }
 
 pub const COVER_COLOR_PRESETS: &[(&str, &str)] = &[
-    ("", "Không màu bìa"),
-    ("#1D63D8", "Xanh coban"),
-    ("#0F766E", "Xanh mòng két"),
-    ("#15803D", "Xanh lục bảo"),
-    ("#D97706", "Vàng hổ phách"),
-    ("#BE123C", "Đỏ hồng trầm"),
-    ("#334155", "Xám đá phiến"),
+    ("", "No cover"),
+    ("#1D63D8", "Cobalt blue"),
+    ("#0F766E", "Teal"),
+    ("#15803D", "Forest green"),
+    ("#D97706", "Amber"),
+    ("#BE123C", "Crimson"),
+    ("#334155", "Slate gray"),
 ];
 
 pub const BACKGROUND_PRESETS: &[(&str, &str, BackgroundType, &str, bool)] = &[
-    ("img-mountain", "Sương núi", BackgroundType::Image, "assets/images/board_cover_mountain_mist_1798332410293.jpg", true),
-    ("img-slate", "Chân trời biển", BackgroundType::Image, "assets/images/board_cover_slate_horizon_1798332412763.jpg", true),
-    ("img-stone", "Đá kiến trúc", BackgroundType::Image, "assets/images/board_cover_stone_geometry_1798332413702.jpg", true),
-    ("img-sage", "Bóng lá xô thơm", BackgroundType::Image, "assets/images/board_cover_sage_shadow_1798332413968.jpg", false),
-    ("color-ink", "Xanh mực trầm", BackgroundType::Color, "#1E293B", true),
-    ("color-ocean", "Xanh đại dương", BackgroundType::Color, "#0F3D73", true),
-    ("color-forest", "Rừng thông", BackgroundType::Color, "#134E4A", true),
-    ("color-canvas", "Giấy sáng tối giản", BackgroundType::Color, "#ECEFF4", false),
-    ("color-steel", "Xám thép lạnh", BackgroundType::Color, "#E2E8F0", false),
+    ("img-mountain", "Mountain mist", BackgroundType::Image, "assets/images/board_cover_mountain_mist_1798332410293.jpg", true),
+    ("img-slate", "Sea horizon", BackgroundType::Image, "assets/images/board_cover_slate_horizon_1798332412763.jpg", true),
+    ("img-stone", "Stone geometry", BackgroundType::Image, "assets/images/board_cover_stone_geometry_1798332413702.jpg", true),
+    ("img-sage", "Sage shadow", BackgroundType::Image, "assets/images/board_cover_sage_shadow_1798332413968.jpg", false),
+    ("color-ink", "Deep ink", BackgroundType::Color, "#1E293B", true),
+    ("color-ocean", "Ocean blue", BackgroundType::Color, "#0F3D73", true),
+    ("color-forest", "Pine forest", BackgroundType::Color, "#134E4A", true),
+    ("color-canvas", "Minimal paper", BackgroundType::Color, "#ECEFF4", false),
+    ("color-steel", "Cool steel", BackgroundType::Color, "#E2E8F0", false),
 ];
 
 #[derive(Debug, Clone, Default)]
@@ -234,18 +234,6 @@ pub fn get_due_state(due_date: &str, is_completed: bool) -> DueState {
         DueState::Today
     } else {
         DueState::Upcoming
-    }
-}
-
-pub fn format_short_date_vi(date_str: &str) -> String {
-    if date_str.is_empty() {
-        return String::new();
-    }
-    if let Ok(d) = NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
-        use chrono::Datelike;
-        format!("{} thg {}", d.day(), d.month())
-    } else {
-        date_str.to_string()
     }
 }
 

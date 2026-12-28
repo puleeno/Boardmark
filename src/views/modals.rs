@@ -2,6 +2,7 @@ use iced::widget::{button, column, container, row, scrollable, text, text_input}
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{ActiveModal, BoardmarkApp, Message};
+use crate::i18n::{self, Lang};
 use crate::models::bookmark::{BookmarkContentType, COLLECTION_COLORS};
 use crate::models::kanban::{
     BACKGROUND_PRESETS, BOARD_LABELS, BackgroundType, COVER_COLOR_PRESETS, PROJECT_COLORS,
@@ -9,7 +10,7 @@ use crate::models::kanban::{
 };
 use crate::theme;
 
-fn field_label<'a>(label: &'a str) -> Element<'a, Message> {
+fn field_label(label: String) -> Element<'static, Message> {
     text(label).size(11).color(theme::text_muted()).into()
 }
 
@@ -25,11 +26,12 @@ fn format_comment_time(ts: i64) -> String {
 }
 
 fn styled_input<'a>(
-    placeholder: &'a str,
+    placeholder: impl Into<String>,
     value: &'a str,
     on_input: impl Fn(String) -> Message + 'a,
 ) -> text_input::TextInput<'a, Message> {
-    text_input(placeholder, value)
+    let placeholder = placeholder.into();
+    text_input(&placeholder, value)
         .on_input(on_input)
         .padding(10)
         .size(13)
@@ -62,11 +64,13 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     .into()
 }
 
-fn modal_header<'a>(title: &'a str) -> Element<'a, Message> {
+fn modal_header<'a>(lang: Lang, title: String) -> Element<'a, Message> {
     row![
         text(title).size(18).color(theme::text_primary()),
         iced::widget::horizontal_space(),
-        text("⏎ lưu · esc đóng").size(11).color(theme::text_muted()),
+        text(i18n::tr(lang, "⏎ save · esc close"))
+            .size(11)
+            .color(theme::text_muted()),
         button(crate::icons::x(14.0, theme::text_secondary()))
             .style(theme::ghost_button)
             .padding(7)
@@ -78,10 +82,13 @@ fn modal_header<'a>(title: &'a str) -> Element<'a, Message> {
 }
 
 fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, Message> {
+    let lang = app.lang();
     let Some(card) = app.data.cards.iter().find(|c| c.id == card_id) else {
         return column![
-            text("Không tìm thấy thẻ").size(16).color(theme::text_primary()),
-            button(text("Đóng").size(13).color(theme::text_secondary()))
+            text(i18n::tr(lang, "Card not found"))
+                .size(16)
+                .color(theme::text_primary()),
+            button(text(i18n::tr(lang, "Close")).size(13).color(theme::text_secondary()))
                 .style(theme::ghost_button)
                 .on_press(Message::CloseModal),
         ]
@@ -91,7 +98,9 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
 
     let header = row![
         column![
-            text("Chi tiết thẻ").size(18).color(theme::text_primary()),
+            text(i18n::tr(lang, "Card details"))
+                .size(18)
+                .color(theme::text_primary()),
             text(&card.title).size(12).color(theme::text_muted()),
         ]
         .spacing(2),
@@ -104,9 +113,9 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
                     theme::text_secondary()
                 }),
                 text(if card.is_completed {
-                    "Đã xong"
+                    i18n::tr(lang, "Done")
                 } else {
-                    "Đánh dấu xong"
+                    i18n::tr(lang, "Mark done")
                 })
                 .size(12)
                 .color(if card.is_completed {
@@ -134,15 +143,19 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     .align_y(Alignment::Center);
 
     let title_field = column![
-        field_label("Tiêu đề"),
-        styled_input("Tiêu đề thẻ...", &app.card_title_input, Message::CardTitleChanged),
+        field_label(i18n::tr(lang, "Title")),
+        styled_input(
+            i18n::tr(lang, "Card title..."),
+            &app.card_title_input,
+            Message::CardTitleChanged,
+        ),
     ]
     .spacing(6);
 
     let desc_field = column![
-        field_label("Mô tả"),
+        field_label(i18n::tr(lang, "Description")),
         styled_input(
-            "Thêm mô tả chi tiết...",
+            i18n::tr(lang, "Add a detailed description..."),
             &app.card_desc_input,
             Message::CardDescChanged,
         ),
@@ -151,14 +164,18 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
 
     let due_assignee = row![
         column![
-            field_label("Hạn chót (YYYY-MM-DD)"),
+            field_label(i18n::tr(lang, "Due date (YYYY-MM-DD)")),
             styled_input("2026-12-31", &app.card_due_input, Message::CardDueChanged),
         ]
         .spacing(6)
         .width(Length::Fill),
         column![
-            field_label("Người phụ trách"),
-            styled_input("Tên...", &app.card_assignee_input, Message::CardAssigneeChanged),
+            field_label(i18n::tr(lang, "Assignee")),
+            styled_input(
+                i18n::tr(lang, "Name..."),
+                &app.card_assignee_input,
+                Message::CardAssigneeChanged,
+            ),
         ]
         .spacing(6)
         .width(Length::Fill),
@@ -195,7 +212,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     for &p in CardPriority::all() {
         let active = card.priority == p;
         priority_row = priority_row.push(
-            button(text(p.label()).size(12))
+            button(text(i18n::tr(lang, p.label())).size(12))
                 .style(theme::chip(active))
                 .padding([6, 11])
                 .on_press(Message::CardPriorityChanged(p)),
@@ -207,7 +224,14 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     for l in BOARD_LABELS {
         let active = card.label_ids.iter().any(|id| id == l.id);
         labels_row = labels_row.push(
-            button(text(if active { format!("✓ {}", l.name) } else { l.name.to_string() }).size(11))
+            button(
+                text(if active {
+                    format!("✓ {}", i18n::tr(lang, l.name))
+                } else {
+                    i18n::tr(lang, l.name)
+                })
+                .size(11),
+            )
                 .style(theme::chip(active))
                 .padding([5, 9])
                 .on_press(Message::ToggleCardLabel(l.id.to_string())),
@@ -219,7 +243,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     for &(hex, label) in COVER_COLOR_PRESETS {
         let active = card.cover_color == hex;
         cover_row = cover_row.push(
-            button(text(label).size(11))
+            button(text(i18n::tr(lang, label)).size(11))
                 .style(theme::chip(active))
                 .padding([5, 9])
                 .on_press(Message::CardCoverColorChanged(hex.to_string())),
@@ -239,7 +263,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     }
 
     // Checklist
-    let mut checklist_col = column![field_label("Danh sách kiểm tra")].spacing(6);
+    let mut checklist_col = column![field_label(i18n::tr(lang, "Checklist"))].spacing(6);
     for item in app.data.checklists.iter().filter(|i| i.card_id == card.id) {
         checklist_col = checklist_col.push(
             row![
@@ -277,12 +301,12 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     checklist_col = checklist_col.push(
         row![
             styled_input(
-                "Thêm mục kiểm tra...",
+                i18n::tr(lang, "Add checklist item..."),
                 &app.new_checklist_text,
                 Message::NewChecklistTextChanged,
             )
             .on_submit(Message::AddChecklistItem),
-            button(text("Thêm").size(12).color(theme::accent_text()))
+            button(text(i18n::tr(lang, "Add")).size(12).color(theme::accent_text()))
                 .style(theme::ghost_button)
                 .padding([9, 13])
                 .on_press(Message::AddChecklistItem),
@@ -291,7 +315,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     );
 
     // Comments
-    let mut comments_col = column![field_label("Bình luận")].spacing(6);
+    let mut comments_col = column![field_label(i18n::tr(lang, "Comments"))].spacing(6);
     for cmt in app.data.comments.iter().filter(|c| c.card_id == card.id) {
         comments_col = comments_col.push(
             container(
@@ -320,12 +344,12 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     comments_col = comments_col.push(
         row![
             styled_input(
-                "Viết bình luận...",
+                i18n::tr(lang, "Write a comment..."),
                 &app.new_comment_text,
                 Message::NewCommentTextChanged,
             )
             .on_submit(Message::AddComment),
-            button(text("Gửi").size(12).color(theme::accent_text()))
+            button(text(i18n::tr(lang, "Send")).size(12).color(theme::accent_text()))
                 .style(theme::ghost_button)
                 .padding([9, 13])
                 .on_press(Message::AddComment),
@@ -336,9 +360,9 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     let footer = row![
         button(
             text(if card.archived {
-                "Khôi phục"
+                i18n::tr(lang, "Restore")
             } else {
-                "Lưu trữ"
+                i18n::tr(lang, "Archive")
             })
             .size(12)
             .color(theme::text_secondary()),
@@ -349,7 +373,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         button(
             row![
                 crate::icons::trash(13.0, Color::WHITE),
-                text("Xóa thẻ").size(12).color(Color::WHITE),
+                text(i18n::tr(lang, "Delete card")).size(12).color(Color::WHITE),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -358,7 +382,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         .padding([9, 14])
         .on_press(Message::DeleteCard(card.id.clone())),
         iced::widget::horizontal_space(),
-        button(text("Lưu thay đổi").size(13).color(Color::WHITE))
+        button(text(i18n::tr(lang, "Save changes")).size(13).color(Color::WHITE))
             .style(theme::primary_button)
             .padding([10, 18])
             .on_press(Message::SaveCardDetails),
@@ -370,11 +394,15 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         title_field,
         desc_field,
         due_assignee,
-        column![field_label("Dự án"), project_row.wrap()].spacing(6),
-        column![field_label("Độ ưu tiên"), priority_row.wrap()].spacing(6),
-        column![field_label("Nhãn"), labels_row.wrap()].spacing(6),
-        column![field_label("Màu bìa"), cover_row.wrap()].spacing(6),
-        column![field_label("Chuyển sang cột"), move_row.wrap()].spacing(6),
+        column![field_label(i18n::tr(lang, "Project")), project_row.wrap()].spacing(6),
+        column![field_label(i18n::tr(lang, "Priority")), priority_row.wrap()].spacing(6),
+        column![field_label(i18n::tr(lang, "Labels")), labels_row.wrap()].spacing(6),
+        column![field_label(i18n::tr(lang, "Cover color")), cover_row.wrap()].spacing(6),
+        column![
+            field_label(i18n::tr(lang, "Move to list")),
+            move_row.wrap()
+        ]
+        .spacing(6),
         checklist_col,
         comments_col,
         footer,
@@ -386,6 +414,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
 }
 
 fn view_board_modal(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
     let is_preset = BACKGROUND_PRESETS
         .iter()
         .any(|(_, _, _, v, _)| *v == app.board_bg_value);
@@ -394,16 +423,16 @@ fn view_board_modal(app: &BoardmarkApp) -> Element<'_, Message> {
         std::path::Path::new(&app.board_bg_value)
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| "Ảnh tùy chỉnh".to_string())
+            .unwrap_or_else(|| i18n::tr(lang, "Custom image"))
     } else {
-        "Ảnh tùy chỉnh…".to_string()
+        i18n::tr(lang, "Custom image…")
     };
 
     let mut bg_row = row![].spacing(8);
     for &(_id, label, bg_type, bg_val, _) in BACKGROUND_PRESETS {
         let active = app.board_bg_value == bg_val;
         bg_row = bg_row.push(
-            button(text(label).size(12))
+            button(text(i18n::tr(lang, label)).size(12))
                 .style(theme::chip(active))
                 .padding([7, 12])
                 .on_press(Message::BoardBgSelected(bg_type, bg_val.to_string())),
@@ -417,25 +446,33 @@ fn view_board_modal(app: &BoardmarkApp) -> Element<'_, Message> {
     );
 
     let body = column![
-        modal_header("Tùy chỉnh bảng"),
+        modal_header(lang, i18n::tr(lang, "Board settings")),
         column![
-            field_label("Tên bảng"),
-            styled_input("Tên bảng...", &app.board_title_input, Message::BoardTitleChanged),
+            field_label(i18n::tr(lang, "Board name")),
+            styled_input(
+                i18n::tr(lang, "Board name..."),
+                &app.board_title_input,
+                Message::BoardTitleChanged,
+            ),
         ]
         .spacing(6),
         column![
-            field_label("Mô tả"),
-            styled_input("Mô tả bảng...", &app.board_desc_input, Message::BoardDescChanged),
+            field_label(i18n::tr(lang, "Board description")),
+            styled_input(
+                i18n::tr(lang, "Board description..."),
+                &app.board_desc_input,
+                Message::BoardDescChanged,
+            ),
         ]
         .spacing(6),
-        column![field_label("Hình nền"), bg_row.wrap()].spacing(8),
+        column![field_label(i18n::tr(lang, "Background")), bg_row.wrap()].spacing(8),
         row![
-            button(text("Hủy").size(13).color(theme::text_secondary()))
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
                 .style(theme::ghost_button)
                 .padding([10, 15])
                 .on_press(Message::CloseModal),
             iced::widget::horizontal_space(),
-            button(text("Lưu thay đổi").size(13).color(Color::WHITE))
+            button(text(i18n::tr(lang, "Save changes")).size(13).color(Color::WHITE))
                 .style(theme::primary_button)
                 .padding([10, 18])
                 .on_press(Message::SaveBoard),
@@ -449,17 +486,18 @@ fn view_board_modal(app: &BoardmarkApp) -> Element<'_, Message> {
 }
 
 fn view_bookmark_modal<'a>(app: &'a BoardmarkApp, bm_id: Option<&'a str>) -> Element<'a, Message> {
+    let lang = app.lang();
     let title_str = if bm_id.is_some() {
-        "Chỉnh sửa dấu trang"
+        i18n::tr(lang, "Edit bookmark")
     } else {
-        "Lưu dấu trang mới"
+        i18n::tr(lang, "New bookmark")
     };
 
     let mut type_row = row![].spacing(6);
     for &t in BookmarkContentType::all() {
         let active = app.bm_type_input == t;
         type_row = type_row.push(
-            button(text(t.label()).size(12))
+            button(text(i18n::tr(lang, t.label())).size(12))
                 .style(theme::chip(active))
                 .padding([6, 11])
                 .on_press(Message::BmTypeChanged(t)),
@@ -467,7 +505,7 @@ fn view_bookmark_modal<'a>(app: &'a BoardmarkApp, bm_id: Option<&'a str>) -> Ele
     }
 
     let mut col_row = row![
-        button(text("Chưa phân loại").size(12))
+        button(text(i18n::tr(lang, "Unsorted")).size(12))
             .style(theme::chip(app.bm_collection_input.is_empty()))
             .padding([6, 11])
             .on_press(Message::BmCollectionChanged(String::new())),
@@ -484,21 +522,29 @@ fn view_bookmark_modal<'a>(app: &'a BoardmarkApp, bm_id: Option<&'a str>) -> Ele
     }
 
     let mut content = column![
-        modal_header(title_str),
-        styled_input("URL (ví dụ: https://iced.rs)", &app.bm_url_input, Message::BmUrlChanged),
-        styled_input("Tiêu đề...", &app.bm_title_input, Message::BmTitleChanged),
+        modal_header(lang, title_str),
         styled_input(
-            "Ghi chú / mô tả ngắn...",
+            i18n::tr(lang, "URL (e.g. https://iced.rs)"),
+            &app.bm_url_input,
+            Message::BmUrlChanged,
+        ),
+        styled_input(
+            i18n::tr(lang, "Title..."),
+            &app.bm_title_input,
+            Message::BmTitleChanged,
+        ),
+        styled_input(
+            i18n::tr(lang, "Note / short description..."),
             &app.bm_excerpt_input,
             Message::BmExcerptChanged,
         ),
         styled_input(
-            "Thẻ (cách nhau bằng dấu phẩy, vd: rust, ui)",
+            i18n::tr(lang, "Tags (comma separated, e.g. rust, ui)"),
             &app.bm_tags_input,
             Message::BmTagsChanged,
         ),
-        column![field_label("Loại nội dung"), type_row.wrap()].spacing(6),
-        column![field_label("Bộ sưu tập"), col_row.wrap()].spacing(6),
+        column![field_label(i18n::tr(lang, "Content type")), type_row.wrap()].spacing(6),
+        column![field_label(i18n::tr(lang, "Collection")), col_row.wrap()].spacing(6),
     ]
     .spacing(14);
 
@@ -519,7 +565,7 @@ fn view_bookmark_modal<'a>(app: &'a BoardmarkApp, bm_id: Option<&'a str>) -> Ele
             button(
                 row![
                     crate::icons::trash(13.0, Color::WHITE),
-                    text("Xóa").size(12).color(Color::WHITE),
+                    text(i18n::tr(lang, "Delete")).size(12).color(Color::WHITE),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
@@ -528,11 +574,11 @@ fn view_bookmark_modal<'a>(app: &'a BoardmarkApp, bm_id: Option<&'a str>) -> Ele
             .padding([10, 14])
             .on_press(Message::DeleteBookmark(id.to_string())),
             iced::widget::horizontal_space(),
-            button(text("Hủy").size(13).color(theme::text_secondary()))
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
                 .style(theme::ghost_button)
                 .padding([10, 15])
                 .on_press(Message::CloseModal),
-            button(text("Lưu dấu trang").size(13).color(Color::WHITE))
+            button(text(i18n::tr(lang, "Save bookmark")).size(13).color(Color::WHITE))
                 .style(theme::primary_button)
                 .padding([10, 18])
                 .on_press(Message::SaveBookmark),
@@ -540,12 +586,12 @@ fn view_bookmark_modal<'a>(app: &'a BoardmarkApp, bm_id: Option<&'a str>) -> Ele
         .spacing(10)
     } else {
         row![
-            button(text("Hủy").size(13).color(theme::text_secondary()))
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
                 .style(theme::ghost_button)
                 .padding([10, 15])
                 .on_press(Message::CloseModal),
             iced::widget::horizontal_space(),
-            button(text("Lưu dấu trang").size(13).color(Color::WHITE))
+            button(text(i18n::tr(lang, "Save bookmark")).size(13).color(Color::WHITE))
                 .style(theme::primary_button)
                 .padding([10, 18])
                 .on_press(Message::SaveBookmark),
@@ -560,10 +606,11 @@ fn view_bookmark_modal<'a>(app: &'a BoardmarkApp, bm_id: Option<&'a str>) -> Ele
 }
 
 fn view_collection_modal<'a>(app: &'a BoardmarkApp, col_id: Option<&'a str>) -> Element<'a, Message> {
+    let lang = app.lang();
     let title_str = if col_id.is_some() {
-        "Sửa bộ sưu tập"
+        i18n::tr(lang, "Edit collection")
     } else {
-        "Tạo bộ sưu tập"
+        i18n::tr(lang, "New collection")
     };
     let mut color_row = row![].spacing(9);
     for &c in COLLECTION_COLORS {
@@ -592,7 +639,7 @@ fn view_collection_modal<'a>(app: &'a BoardmarkApp, col_id: Option<&'a str>) -> 
             button(
                 row![
                     crate::icons::trash(13.0, Color::WHITE),
-                    text("Xóa").size(12).color(Color::WHITE),
+                    text(i18n::tr(lang, "Delete")).size(12).color(Color::WHITE),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
@@ -601,11 +648,11 @@ fn view_collection_modal<'a>(app: &'a BoardmarkApp, col_id: Option<&'a str>) -> 
             .padding([10, 14])
             .on_press(Message::DeleteCollection(id.to_string())),
             iced::widget::horizontal_space(),
-            button(text("Hủy").size(13).color(theme::text_secondary()))
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
                 .style(theme::ghost_button)
                 .padding([10, 15])
                 .on_press(Message::CloseModal),
-            button(text("Lưu").size(13).color(Color::WHITE))
+            button(text(i18n::tr(lang, "Save")).size(13).color(Color::WHITE))
                 .style(theme::primary_button)
                 .padding([10, 18])
                 .on_press(Message::SaveCollection),
@@ -613,12 +660,12 @@ fn view_collection_modal<'a>(app: &'a BoardmarkApp, col_id: Option<&'a str>) -> 
         .spacing(10)
     } else {
         row![
-            button(text("Hủy").size(13).color(theme::text_secondary()))
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
                 .style(theme::ghost_button)
                 .padding([10, 15])
                 .on_press(Message::CloseModal),
             iced::widget::horizontal_space(),
-            button(text("Tạo bộ sưu tập").size(13).color(Color::WHITE))
+            button(text(i18n::tr(lang, "Create collection")).size(13).color(Color::WHITE))
                 .style(theme::primary_button)
                 .padding([10, 18])
                 .on_press(Message::SaveCollection),
@@ -627,13 +674,17 @@ fn view_collection_modal<'a>(app: &'a BoardmarkApp, col_id: Option<&'a str>) -> 
     };
 
     column![
-        modal_header(title_str),
+        modal_header(lang, title_str),
         column![
-            field_label("Tên bộ sưu tập"),
-            styled_input("Tên bộ sưu tập...", &app.col_name_input, Message::ColNameChanged),
+            field_label(i18n::tr(lang, "Collection name")),
+            styled_input(
+                i18n::tr(lang, "Collection name..."),
+                &app.col_name_input,
+                Message::ColNameChanged,
+            ),
         ]
         .spacing(6),
-        column![field_label("Màu sắc"), color_row.wrap()].spacing(8),
+        column![field_label(i18n::tr(lang, "Color")), color_row.wrap()].spacing(8),
         footer,
     ]
     .spacing(16)
@@ -642,10 +693,11 @@ fn view_collection_modal<'a>(app: &'a BoardmarkApp, col_id: Option<&'a str>) -> 
 }
 
 fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> Element<'a, Message> {
+    let lang = app.lang();
     let title_str = if proj_id.is_some() {
-        "Chỉnh sửa dự án"
+        i18n::tr(lang, "Edit project")
     } else {
-        "Tạo dự án mới"
+        i18n::tr(lang, "New project")
     };
     let mut color_row = row![].spacing(9);
     for &c in PROJECT_COLORS {
@@ -674,7 +726,7 @@ fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> El
             button(
                 row![
                     crate::icons::trash(13.0, Color::WHITE),
-                    text("Xóa").size(12).color(Color::WHITE),
+                    text(i18n::tr(lang, "Delete")).size(12).color(Color::WHITE),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
@@ -683,11 +735,11 @@ fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> El
             .padding([10, 14])
             .on_press(Message::DeleteProject(id.to_string())),
             iced::widget::horizontal_space(),
-            button(text("Hủy").size(13).color(theme::text_secondary()))
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
                 .style(theme::ghost_button)
                 .padding([10, 15])
                 .on_press(Message::CloseModal),
-            button(text("Lưu").size(13).color(Color::WHITE))
+            button(text(i18n::tr(lang, "Save")).size(13).color(Color::WHITE))
                 .style(theme::primary_button)
                 .padding([10, 18])
                 .on_press(Message::SaveProject),
@@ -695,12 +747,12 @@ fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> El
         .spacing(10)
     } else {
         row![
-            button(text("Hủy").size(13).color(theme::text_secondary()))
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
                 .style(theme::ghost_button)
                 .padding([10, 15])
                 .on_press(Message::CloseModal),
             iced::widget::horizontal_space(),
-            button(text("Tạo dự án").size(13).color(Color::WHITE))
+            button(text(i18n::tr(lang, "New project")).size(13).color(Color::WHITE))
                 .style(theme::primary_button)
                 .padding([10, 18])
                 .on_press(Message::SaveProject),
@@ -709,18 +761,26 @@ fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> El
     };
 
     column![
-        modal_header(title_str),
+        modal_header(lang, title_str),
         column![
-            field_label("Tên dự án"),
-            styled_input("Tên dự án...", &app.project_name_input, Message::ProjectNameChanged),
+            field_label(i18n::tr(lang, "Project name")),
+            styled_input(
+                i18n::tr(lang, "Project name..."),
+                &app.project_name_input,
+                Message::ProjectNameChanged,
+            ),
         ]
         .spacing(6),
         column![
-            field_label("Mô tả"),
-            styled_input("Mô tả...", &app.project_desc_input, Message::ProjectDescChanged),
+            field_label(i18n::tr(lang, "Description")),
+            styled_input(
+                i18n::tr(lang, "Project description..."),
+                &app.project_desc_input,
+                Message::ProjectDescChanged,
+            ),
         ]
         .spacing(6),
-        column![field_label("Màu sắc"), color_row.wrap()].spacing(8),
+        column![field_label(i18n::tr(lang, "Color")), color_row.wrap()].spacing(8),
         footer,
     ]
     .spacing(16)
@@ -729,6 +789,7 @@ fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> El
 }
 
 fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
+    let lang = app.lang();
     let q = app.command_query.trim();
     let search_hits = if q.is_empty() {
         None
@@ -747,7 +808,9 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
                 button(
                     row![
                         crate::icons::kanban(14.0, theme::accent_text()),
-                        text(format!("Thẻ: {}", card.title)).size(13).color(theme::text_primary()),
+                        text(i18n::trf(lang, "Card: {0}", &[&card.title]))
+                            .size(13)
+                            .color(theme::text_primary()),
                     ]
                     .spacing(9)
                     .align_y(Alignment::Center),
@@ -770,9 +833,13 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
                 button(
                     row![
                         crate::icons::bookmark(14.0, theme::accent_text()),
-                        text(format!("Dấu trang: {} ({})", bm.title, bm.domain))
-                            .size(13)
-                            .color(theme::text_primary()),
+                        text(i18n::trf(
+                            lang,
+                            "Bookmark: {0} ({1})",
+                            &[&bm.title, &bm.domain],
+                        ))
+                        .size(13)
+                        .color(theme::text_primary()),
                     ]
                     .spacing(9)
                     .align_y(Alignment::Center),
@@ -795,7 +862,7 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
                 button(
                     row![
                         crate::icons::note(14.0, theme::accent_text()),
-                        text(format!("Ghi chú: {}", note.title))
+                        text(i18n::trf(lang, "Note: {0}", &[&note.title]))
                             .size(13)
                             .color(theme::text_primary()),
                     ]
@@ -820,7 +887,7 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
                 button(
                     row![
                         crate::icons::folder(14.0, theme::accent_text()),
-                        text(format!("Dự án: {}", project.name))
+                        text(i18n::trf(lang, "Project: {0}", &[&project.name]))
                             .size(13)
                             .color(theme::text_primary()),
                     ]
@@ -838,9 +905,9 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
     }
 
     column![
-        modal_header("Tìm kiếm nhanh"),
+        modal_header(lang, i18n::tr(lang, "Quick search")),
         styled_input(
-            "Gõ để tìm thẻ, dấu trang, ghi chú, dự án...",
+            i18n::tr(lang, "Type to search cards, bookmarks, notes, projects..."),
             &app.command_query,
             Message::CommandQueryChanged,
         ),
@@ -854,20 +921,28 @@ fn view_command_palette<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
 }
 
 fn view_trello_import_modal(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
     let mut content = column![
-        modal_header("Import từ Trello.com"),
-        text("Danh sách và thẻ sẽ được gộp vào bảng Kanban hiện tại.")
-            .size(12)
-            .color(theme::text_muted()),
+        modal_header(lang, i18n::tr(lang, "Import from Trello.com")),
+        text(i18n::tr(
+            lang,
+            "Lists and cards will be merged into the current Kanban board.",
+        ))
+        .size(12)
+        .color(theme::text_muted()),
         styled_input("Trello API Key...", &app.trello_api_key, Message::TrelloApiKeyChanged),
         styled_input("Trello Token...", &app.trello_token, Message::TrelloTokenChanged),
         row![
-            button(text("Tải danh sách Board").size(12).color(theme::accent_text()))
+            button(
+                text(i18n::tr(lang, "Fetch board list"))
+                    .size(12)
+                    .color(theme::accent_text()),
+            )
                 .style(theme::ghost_button)
                 .padding([9, 14])
                 .on_press(Message::FetchTrelloBoards),
             styled_input(
-                "Hoặc nhập Board URL / ID...",
+                i18n::tr(lang, "Or enter Board URL / ID..."),
                 &app.trello_board_input,
                 Message::TrelloBoardInputChanged,
             ),
@@ -897,7 +972,7 @@ fn view_trello_import_modal(app: &BoardmarkApp) -> Element<'_, Message> {
         }
         content = content.push(
             column![
-                field_label("Chọn Board muốn import:"),
+                field_label(i18n::tr(lang, "Select board to import:")),
                 scrollable(boards_list)
                     .style(theme::scrollable)
                     .height(Length::Fixed(170.0)),
@@ -919,9 +994,9 @@ fn view_trello_import_modal(app: &BoardmarkApp) -> Element<'_, Message> {
     }
 
     let api_btn_label = if app.trello_loading {
-        "Đang tải từ Trello API..."
+        i18n::tr(lang, "Loading from Trello API...")
     } else {
-        "Import qua Trello API"
+        i18n::tr(lang, "Import via Trello API")
     };
 
     content = content.push(
@@ -929,7 +1004,9 @@ fn view_trello_import_modal(app: &BoardmarkApp) -> Element<'_, Message> {
             button(
                 row![
                     crate::icons::external(13.0, theme::text_secondary()),
-                    text("Chọn file JSON...").size(12).color(theme::text_secondary()),
+                    text(i18n::tr(lang, "Choose JSON file..."))
+                        .size(12)
+                        .color(theme::text_secondary()),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),

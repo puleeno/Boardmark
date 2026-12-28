@@ -2,16 +2,16 @@ use iced::widget::{button, column, container, row, scrollable, text, text_input}
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{ActiveModal, BoardmarkApp, BookmarkFilterScope, Message};
-use crate::models::bookmark::{
-    format_bookmark_date_vi, Bookmark, BookmarkSortMode,
-};
+use crate::i18n::{self, Lang};
+use crate::models::bookmark::{Bookmark, BookmarkSortMode};
 use crate::theme;
 
 pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
     let sidebar = view_sidebar(app);
 
     // Top bar
-    let search = text_input("Tìm kiếm dấu trang, URL, thẻ...", &app.bm_search)
+    let search = text_input(&i18n::tr(lang, "Search bookmarks, URLs, tags..."), &app.bm_search)
         .on_input(Message::BmSearchChanged)
         .padding([9, 14])
         .width(Length::Fill)
@@ -24,12 +24,15 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         BookmarkSortMode::Title => BookmarkSortMode::Domain,
         BookmarkSortMode::Domain => BookmarkSortMode::Newest,
     };
-    let sort_label = match app.bm_sort_mode {
-        BookmarkSortMode::Newest => "Mới nhất",
-        BookmarkSortMode::Oldest => "Cũ nhất",
-        BookmarkSortMode::Title => "Tên A-Z",
-        BookmarkSortMode::Domain => "Tên miền",
-    };
+    let sort_label = i18n::tr(
+        lang,
+        match app.bm_sort_mode {
+            BookmarkSortMode::Newest => "Newest",
+            BookmarkSortMode::Oldest => "Oldest",
+            BookmarkSortMode::Title => "Title A-Z",
+            BookmarkSortMode::Domain => "Domain",
+        },
+    );
 
     let top_bar = row![
         search,
@@ -40,7 +43,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         button(
             row![
                 crate::icons::bookmark(13.0, theme::accent_text()),
-                text("Lưu dấu trang").size(12).color(Color::WHITE),
+                text(i18n::tr(lang, "Save bookmark")).size(12).color(Color::WHITE),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -93,7 +96,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         container(
             column![
                 crate::icons::bookmark(28.0, theme::text_muted()),
-                text("Chưa có dấu trang nào trong mục này.")
+                text(i18n::tr(lang, "No bookmarks in this section."))
                     .size(14)
                     .color(theme::text_secondary()),
             ]
@@ -106,7 +109,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     } else {
         let mut list_col = column![].spacing(10);
         for bm in items {
-            list_col = list_col.push(view_bookmark_card(bm, false));
+            list_col = list_col.push(view_bookmark_card(bm, lang, false));
         }
         list_col.into()
     };
@@ -128,37 +131,40 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
 }
 
 fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
     let mut nav = column![
-        text("Dấu trang").size(15).color(theme::text_primary()),
-        text("Bộ sưu tập & mục lọc").size(11).color(theme::text_muted()),
+        text(i18n::tr(lang, "Bookmarks")).size(15).color(theme::text_primary()),
+        text(i18n::tr(lang, "Collections & filters"))
+            .size(11)
+            .color(theme::text_muted()),
     ]
     .spacing(2)
     .padding([4, 6]);
 
     nav = nav.push(sidebar_btn(
-        "Tất cả",
+        i18n::tr(lang, "All"),
         matches!(app.bm_scope, BookmarkFilterScope::All),
         BookmarkFilterScope::All,
     ));
     nav = nav.push(sidebar_btn(
-        "Yêu thích",
+        i18n::tr(lang, "Favorites"),
         matches!(app.bm_scope, BookmarkFilterScope::Favorites),
         BookmarkFilterScope::Favorites,
     ));
     nav = nav.push(sidebar_btn(
-        "Chưa phân loại",
+        i18n::tr(lang, "Unsorted"),
         matches!(app.bm_scope, BookmarkFilterScope::Inbox),
         BookmarkFilterScope::Inbox,
     ));
     nav = nav.push(sidebar_btn(
-        "Lưu trữ",
+        i18n::tr(lang, "Archived"),
         matches!(app.bm_scope, BookmarkFilterScope::Archived),
         BookmarkFilterScope::Archived,
     ));
 
     nav = nav.push(
         row![
-            text("Bộ sưu tập").size(11).color(theme::text_muted()),
+            text(i18n::tr(lang, "Collections")).size(11).color(theme::text_muted()),
             iced::widget::horizontal_space(),
             button(crate::icons::plus(13.0, theme::accent_text()))
                 .style(theme::ghost_button)
@@ -183,7 +189,7 @@ fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
                     .width(Length::Fixed(8.0))
                     .height(Length::Fixed(8.0))
                     .style(theme::pill_badge(dot, dot)),
-                sidebar_btn(&col.name, active, BookmarkFilterScope::Collection(col.id.clone())),
+                sidebar_btn(col.name.clone(), active, BookmarkFilterScope::Collection(col.id.clone())),
                 button(crate::icons::settings(12.0, theme::text_muted()))
                     .style(theme::ghost_button)
                     .padding(4)
@@ -205,7 +211,7 @@ fn view_sidebar(app: &BoardmarkApp) -> Element<'_, Message> {
 }
 
 fn sidebar_btn<'a>(
-    label: &'a str,
+    label: String,
     active: bool,
     scope: BookmarkFilterScope,
 ) -> Element<'a, Message> {
@@ -225,7 +231,11 @@ fn sidebar_btn<'a>(
     .into()
 }
 
-fn view_bookmark_card<'a>(bm: &'a Bookmark, is_grid: bool) -> Element<'a, Message> {
+fn view_bookmark_card<'a>(
+    bm: &'a Bookmark,
+    lang: Lang,
+    is_grid: bool,
+) -> Element<'a, Message> {
     let type_color = theme::hex_to_color(bm.content_type.color_hex());
     let fav_icon = if bm.favorite {
         crate::icons::star(14.0, Color::from_rgb8(251, 191, 36))
@@ -235,7 +245,11 @@ fn view_bookmark_card<'a>(bm: &'a Bookmark, is_grid: bool) -> Element<'a, Messag
 
     let mut tags_row = row![].spacing(6);
     tags_row = tags_row.push(
-        container(text(bm.content_type.label()).size(10).color(Color::WHITE))
+        container(
+            text(i18n::tr(lang, bm.content_type.label()))
+                .size(10)
+                .color(Color::WHITE),
+        )
             .padding([2, 8])
             .style(theme::pill_badge(type_color, Color::WHITE)),
     );
@@ -268,7 +282,7 @@ fn view_bookmark_card<'a>(bm: &'a Bookmark, is_grid: bool) -> Element<'a, Messag
         row![
             text(&bm.domain).size(12).color(theme::accent_text()),
             text("·").size(12).color(theme::text_muted()),
-            text(format_bookmark_date_vi(bm.created_at))
+            text(i18n::format_relative_date(lang, bm.created_at))
                 .size(12)
                 .color(theme::text_muted()),
         ]
@@ -279,7 +293,7 @@ fn view_bookmark_card<'a>(bm: &'a Bookmark, is_grid: bool) -> Element<'a, Messag
             button(
                 row![
                     crate::icons::external(12.0, Color::WHITE),
-                    text("Mở liên kết").size(12).color(Color::WHITE),
+                    text(i18n::tr(lang, "Open link")).size(12).color(Color::WHITE),
                 ]
                 .spacing(5)
                 .align_y(Alignment::Center),
@@ -287,7 +301,7 @@ fn view_bookmark_card<'a>(bm: &'a Bookmark, is_grid: bool) -> Element<'a, Messag
             .style(theme::primary_button)
             .padding([6, 12])
             .on_press(Message::OpenBookmarkUrl(bm.url.clone())),
-            button(text("Sửa").size(12).color(theme::text_secondary()))
+            button(text(i18n::tr(lang, "Edit")).size(12).color(theme::text_secondary()))
                 .style(theme::ghost_button)
                 .padding([6, 11])
                 .on_press(Message::OpenModal(ActiveModal::BookmarkForm(Some(
@@ -295,9 +309,9 @@ fn view_bookmark_card<'a>(bm: &'a Bookmark, is_grid: bool) -> Element<'a, Messag
                 )))),
             button(
                 text(if bm.archived {
-                    "Khôi phục"
+                    i18n::tr(lang, "Restore")
                 } else {
-                    "Lưu trữ"
+                    i18n::tr(lang, "Archive")
                 })
                 .size(12)
                 .color(theme::text_secondary()),

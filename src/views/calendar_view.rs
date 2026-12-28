@@ -3,35 +3,44 @@ use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{BoardmarkApp, Message};
+use crate::i18n;
 use crate::models::kanban::{get_due_state, DueState, ViewMode};
 use crate::theme;
 
 pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
     let header = row![
         column![
-            text("Lịch biểu").size(20).color(theme::text_primary()),
-            text(format!("Tháng {} / {}", app.calendar_month, app.calendar_year))
-                .size(12)
-                .color(theme::text_muted()),
+            text(i18n::tr(lang, "Calendar")).size(20).color(theme::text_primary()),
+            text(i18n::trf(
+                lang,
+                "Month {0} / {1}",
+                &[
+                    &i18n::month_name(lang, app.calendar_month).to_string(),
+                    &app.calendar_year.to_string(),
+                ],
+            ))
+            .size(12)
+            .color(theme::text_muted()),
         ]
         .spacing(2),
         iced::widget::horizontal_space(),
-        button(text("‹ Trước").size(12).color(theme::text_secondary()))
+        button(text(i18n::tr(lang, "Prev")).size(12).color(theme::text_secondary()))
             .style(theme::ghost_button)
             .padding([7, 13])
             .on_press(Message::CalendarPrevMonth),
-        button(text("Hôm nay").size(12).color(theme::accent_text()))
+        button(text(i18n::tr(lang, "Today")).size(12).color(theme::accent_text()))
             .style(theme::chip(false))
             .padding([7, 13])
             .on_press(Message::CalendarToday),
-        button(text("Sau ›").size(12).color(theme::text_secondary()))
+        button(text(i18n::tr(lang, "Next")).size(12).color(theme::text_secondary()))
             .style(theme::ghost_button)
             .padding([7, 13])
             .on_press(Message::CalendarNextMonth),
         button(
             row![
                 crate::icons::kanban(13.0, Color::WHITE),
-                text("Quay lại bảng").size(12).color(Color::WHITE),
+                text(i18n::tr(lang, "Back to board")).size(12).color(Color::WHITE),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -50,11 +59,14 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
 
     let today_str = chrono::Local::now().format("%Y-%m-%d").to_string();
 
-    let weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
     let mut weekday_row = row![].spacing(8);
-    for wd in weekdays {
+    for i in 0..7 {
         weekday_row = weekday_row.push(
-            container(text(wd).size(11).color(theme::text_muted()))
+            container(
+                text(i18n::weekday_short(lang, i))
+                    .size(11)
+                    .color(theme::text_muted()),
+            )
                 .width(Length::Fill)
                 .align_x(Alignment::Center)
                 .padding(6),

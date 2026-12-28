@@ -2,9 +2,11 @@ use iced::widget::{button, column, container, image, row, stack, text, text_inpu
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{BoardmarkApp, Message};
+use crate::i18n;
 use crate::theme;
 
 pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
     // Left hero panel
     let hero_img = image("assets/images/login_workspace_hero_1798332411619.jpg")
         .width(Length::Fill)
@@ -49,11 +51,18 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .align_y(Alignment::Center),
         iced::widget::vertical_space().height(Length::Fill),
         column![
-            text("Kanban, Dấu trang,").size(30).color(Color::WHITE),
-            text("Ghi chú & Lịch biểu.").size(30).color(theme::accent_text()),
-            text("Tất cả trong một không gian làm việc native, đẹp và nhanh.")
-                .size(14)
-                .color(Color::from_rgba8(255, 255, 255, 0.65)),
+            text(i18n::tr(lang, "Kanban, Bookmarks,"))
+                .size(30)
+                .color(Color::WHITE),
+            text(i18n::tr(lang, "Notes & Calendar."))
+                .size(30)
+                .color(theme::accent_text()),
+            text(i18n::tr(
+                lang,
+                "Kanban, bookmarks, notes & calendar — all in one beautiful, fast native workspace.",
+            ))
+            .size(14)
+            .color(Color::from_rgba8(255, 255, 255, 0.65)),
         ]
         .spacing(10),
     ]
@@ -70,13 +79,13 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
 
     // Right form panel
     let form = column![
-        text("Chào mừng trở lại").size(26).color(theme::text_primary()),
-        text("Đăng nhập để tiếp tục không gian làm việc của bạn.")
+        text(i18n::tr(lang, "Welcome back")).size(26).color(theme::text_primary()),
+        text(i18n::tr(lang, "Sign in to continue to your workspace."))
             .size(13)
             .color(theme::text_secondary()),
         column![
-            text("Tên hiển thị").size(12).color(theme::text_muted()),
-            text_input("Nhập tên của bạn...", &app.auth_name_input)
+            text(i18n::tr(lang, "Display name")).size(12).color(theme::text_muted()),
+            text_input(&i18n::tr(lang, "Enter your name..."), &app.auth_name_input)
                 .on_input(Message::AuthNameChanged)
                 .padding(11)
                 .size(14)
@@ -96,7 +105,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .width(Length::Fill),
         button(
             row![
-                text("Vào không gian làm việc").size(15).color(Color::WHITE),
+                text(i18n::tr(lang, "Enter workspace")).size(15).color(Color::WHITE),
                 crate::icons::arrow_right(16.0, Color::WHITE),
             ]
             .spacing(8)
@@ -106,7 +115,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .padding([13, 20])
         .width(Length::Fill)
         .on_press(Message::SignInLocal),
-        text("Dữ liệu được lưu cục bộ và đồng bộ qua Turso.")
+        text(i18n::tr(lang, "Data is stored locally and synced via Turso."))
             .size(11)
             .color(theme::text_muted()),
     ]

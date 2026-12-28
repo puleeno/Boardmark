@@ -2,13 +2,15 @@ use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{ActiveModal, BoardmarkApp, Message};
+use crate::i18n;
 use crate::theme;
 
 pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
     let header = row![
         column![
-            text("Dự án").size(22).color(theme::text_primary()),
-            text("Gắn dự án vào thẻ để phân loại công việc")
+            text(i18n::tr(lang, "Projects")).size(22).color(theme::text_primary()),
+            text(i18n::tr(lang, "Attach projects to cards to organize work"))
                 .size(13)
                 .color(theme::text_muted()),
         ]
@@ -17,7 +19,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         button(
             row![
                 crate::icons::kanban(14.0, theme::text_secondary()),
-                text("Import Trello").size(13).color(theme::text_secondary()),
+                text(i18n::tr(lang, "Import Trello")).size(13).color(theme::text_secondary()),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -28,7 +30,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         button(
             row![
                 crate::icons::plus(14.0, Color::WHITE),
-                text("Tạo dự án").size(13).color(Color::WHITE),
+                text(i18n::tr(lang, "New project")).size(13).color(Color::WHITE),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -60,7 +62,11 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                     .style(theme::pill_badge(color, Color::WHITE)),
                 text(&proj.name).size(16).color(theme::text_primary()),
                 iced::widget::horizontal_space(),
-                container(text(format!("{} thẻ", card_count)).size(11).color(theme::text_secondary()))
+                container(
+                    text(i18n::trf(lang, "{0} cards", &[&card_count.to_string()]))
+                        .size(11)
+                        .color(theme::text_secondary()),
+                )
                     .padding([3, 10])
                     .style(theme::pill_badge(
                         theme::surface_strong(),
@@ -74,7 +80,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                 .color(theme::text_secondary()),
             {
                 let mut actions = row![
-                    button(text("Chỉnh sửa").size(12).color(theme::text_secondary()))
+                    button(text(i18n::tr(lang, "Edit")).size(12).color(theme::text_secondary()))
                         .style(theme::ghost_button)
                         .padding([7, 12])
                         .on_press(Message::OpenModal(ActiveModal::ProjectForm(Some(
@@ -107,14 +113,14 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         container(
             column![
                 crate::icons::folder(28.0, theme::text_muted()),
-                text("Chưa có dự án nào.").size(15).color(theme::text_secondary()),
-                text("Tạo dự án để gắn vào các thẻ Kanban của bạn.")
+                text(i18n::tr(lang, "No projects yet.")).size(15).color(theme::text_secondary()),
+                text(i18n::tr(lang, "Create a project to attach to your Kanban cards."))
                     .size(12)
                     .color(theme::text_muted()),
                 button(
                     row![
                         crate::icons::plus(14.0, Color::WHITE),
-                        text("Tạo dự án đầu tiên").size(13).color(Color::WHITE),
+                        text(i18n::tr(lang, "Create first project")).size(13).color(Color::WHITE),
                     ]
                     .spacing(6)
                     .align_y(Alignment::Center),

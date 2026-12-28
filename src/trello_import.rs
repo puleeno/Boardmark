@@ -72,7 +72,7 @@ pub fn parse_trello_json(
     default_project_id: &str,
 ) -> Result<ImportedTrelloData, String> {
     let trello: TrelloBoard =
-        serde_json::from_str(json_str).map_err(|e| format!("Lỗi đọc JSON Trello: {}", e))?;
+        serde_json::from_str(json_str).map_err(|e| format!("Failed to parse Trello JSON: {}", e))?;
 
     let now = Utc::now().timestamp();
     let board_id = Uuid::new_v4().to_string();
@@ -181,7 +181,7 @@ pub async fn fetch_trello_boards(
     token: String,
 ) -> Result<Vec<TrelloBoardSummary>, String> {
     if api_key.trim().is_empty() || token.trim().is_empty() {
-        return Err("Vui lòng nhập Trello API Key và Token.".to_string());
+        return Err("Please enter your Trello API Key and Token.".to_string());
     }
     let url = format!(
         "https://api.trello.com/1/members/me/boards?filter=open&fields=id,name&key={}&token={}",
@@ -190,13 +190,13 @@ pub async fn fetch_trello_boards(
     );
     let resp = reqwest::get(&url)
         .await
-        .map_err(|e| format!("Lỗi kết nối Trello API: {}", e))?;
+        .map_err(|e| format!("Failed to connect to Trello API: {}", e))?;
     if !resp.status().is_success() {
-        return Err(format!("Trello API trả về lỗi: {}", resp.status()));
+        return Err(format!("Trello API returned an error: {}", resp.status()));
     }
     resp.json::<Vec<TrelloBoardSummary>>()
         .await
-        .map_err(|e| format!("Lỗi đọc danh sách board: {}", e))
+        .map_err(|e| format!("Failed to read board list: {}", e))
 }
 
 pub fn extract_trello_board_id(input: &str) -> String {
@@ -214,7 +214,7 @@ pub async fn fetch_trello_board_from_api(
 ) -> Result<String, String> {
     let board_id = extract_trello_board_id(&board_input);
     if board_id.is_empty() || api_key.trim().is_empty() || token.trim().is_empty() {
-        return Err("Vui lòng nhập đầy đủ API Key, Token và Board ID/URL.".to_string());
+        return Err("Please enter API Key, Token and Board ID/URL.".to_string());
     }
 
     let url = format!(
@@ -226,13 +226,13 @@ pub async fn fetch_trello_board_from_api(
 
     let resp = reqwest::get(&url)
         .await
-        .map_err(|e| format!("Lỗi kết nối Trello API: {}", e))?;
+        .map_err(|e| format!("Failed to connect to Trello API: {}", e))?;
 
     if !resp.status().is_success() {
-        return Err(format!("Trello API trả về lỗi: {}", resp.status()));
+        return Err(format!("Trello API returned an error: {}", resp.status()));
     }
 
     resp.text()
         .await
-        .map_err(|e| format!("Lỗi đọc dữ liệu Trello API: {}", e))
+        .map_err(|e| format!("Failed to read Trello API data: {}", e))
 }

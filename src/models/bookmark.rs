@@ -1,4 +1,3 @@
-use chrono::{DateTime, Local, TimeZone};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,11 +23,11 @@ impl BookmarkContentType {
 
     pub fn label(&self) -> &'static str {
         match self {
-            BookmarkContentType::Link => "Công cụ / Web",
-            BookmarkContentType::Article => "Bài viết",
+            BookmarkContentType::Link => "Tool / Web",
+            BookmarkContentType::Article => "Article",
             BookmarkContentType::Video => "Video",
-            BookmarkContentType::Image => "Hình ảnh",
-            BookmarkContentType::Document => "Tài liệu",
+            BookmarkContentType::Image => "Image",
+            BookmarkContentType::Document => "Document",
         }
     }
 
@@ -146,15 +145,4 @@ pub fn normalize_tags(tags: &[String]) -> Vec<String> {
     seen
 }
 
-pub fn format_bookmark_date_vi(ts: i64) -> String {
-    if ts <= 0 {
-        return "Vừa xong".to_string();
-    }
-    if let Some(dt) = Local.timestamp_opt(ts, 0).single() {
-        use chrono::Datelike;
-        let dt: DateTime<Local> = dt;
-        format!("{} thg {}", dt.day(), dt.month())
-    } else {
-        "Vừa xong".to_string()
-    }
-}
+

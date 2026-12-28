@@ -36,10 +36,16 @@ pub struct WorkspaceData {
     pub notes: Vec<Note>,
     #[serde(default = "default_dark_mode")]
     pub dark_mode: bool,
+    #[serde(default = "default_language")]
+    pub language: String,
 }
 
 fn default_dark_mode() -> bool {
     true
+}
+
+fn default_language() -> String {
+    "en".to_string()
 }
 
 impl Default for WorkspaceData {
@@ -381,6 +387,7 @@ impl WorkspaceData {
             bookmarks,
             notes,
             dark_mode: true,
+            language: "en".to_string(),
         }
     }
 }
@@ -554,6 +561,7 @@ fn empty_workspace() -> WorkspaceData {
         bookmarks: Vec::new(),
         notes: Vec::new(),
         dark_mode: true,
+        language: "en".to_string(),
     }
 }
 

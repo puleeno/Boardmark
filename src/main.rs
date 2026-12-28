@@ -1,5 +1,6 @@
 mod app;
 mod avatar;
+mod i18n;
 mod icons;
 mod models;
 mod search;

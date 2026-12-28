@@ -12,6 +12,7 @@ use crate::models::kanban::{
     CardPriority, ChecklistItem, Project, ViewMode, WorkspaceSection,
     PROJECT_COLORS,
 };
+use crate::i18n::{self, Lang};
 use crate::search::SearchEngine;
 use crate::storage::{self, UserProfile, WorkspaceData};
 use crate::theme;
@@ -46,7 +47,7 @@ fn normalize_single_board(data: &mut WorkspaceData) {
         let now = Utc::now().timestamp();
         data.boards.push(Board {
             id: "main".to_string(),
-            title: "Không gian làm việc".to_string(),
+            title: i18n::tr(Lang::from_code(&data.language), "Workspace"),
             description: String::new(),
             owner_id: data
                 .user
@@ -82,6 +83,19 @@ fn normalize_single_board(data: &mut WorkspaceData) {
     for c in &mut data.comments {
         c.board_id = main_id.clone();
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyncKind {
+    Info,
+    Warning,
+    Danger,
+}
+
+#[derive(Debug, Clone)]
+pub struct SyncStatus {
+    pub kind: SyncKind,
+    pub text: String,
 }
 
 pub struct BoardmarkApp {
@@ -144,7 +158,7 @@ pub struct BoardmarkApp {
     // Command Palette
     pub command_query: String,
     pub pending_save: bool,
-    pub sync_status: Option<String>,
+    pub sync_status: Option<SyncStatus>,
     last_titlebar_press: Option<std::time::Instant>,
     pub window_state: storage::WindowState,
 
@@ -174,6 +188,7 @@ pub enum Message {
     SignInLocal,
     SignOut,
     ToggleTheme,
+    SetLanguage(String),
 
     // Window chrome (custom titlebar)
     TitlebarDrag,
@@ -425,7 +440,11 @@ impl BoardmarkApp {
             .user
             .as_ref()
             .map(|u| u.display_name.clone())
-            .unwrap_or_else(|| "Bạn".to_string())
+            .unwrap_or_else(|| i18n::tr(self.lang(), "You"))
+    }
+
+    pub fn lang(&self) -> Lang {
+        Lang::from_code(&self.data.language)
     }
 
     fn main_board_id(&self) -> String {
@@ -487,6 +506,13 @@ impl BoardmarkApp {
             Message::ToggleTheme => {
                 self.data.dark_mode = !self.data.dark_mode;
                 self.save();
+            }
+            Message::SetLanguage(code) => {
+                let lang = Lang::from_code(&code);
+                if lang.code() != self.lang().code() {
+                    self.data.language = lang.code().to_string();
+                    self.save();
+                }
             }
 
             // Window chrome
@@ -905,7 +931,7 @@ impl BoardmarkApp {
                 return Task::perform(
                     async {
                         rfd::AsyncFileDialog::new()
-                            .add_filter("Hình ảnh", &["png", "jpg", "jpeg", "webp", "gif"])
+                            .add_filter("Image", &["png", "jpg", "jpeg", "webp", "gif"])
                             .pick_file()
                             .await
                             .map(|f| f.path().to_string_lossy().to_string())
@@ -1048,7 +1074,10 @@ impl BoardmarkApp {
                     self.active_modal = ActiveModal::None;
                     self.save();
                 } else {
-                    self.bm_error = Some("URL không hợp lệ (ví dụ: https://iced.rs)".to_string());
+                    self.bm_error = Some(i18n::tr(
+                        self.lang(),
+                        "Invalid URL (e.g. https://iced.rs)",
+                    ));
                 }
             }
             Message::ToggleBookmarkFavorite(id) => {
@@ -1200,24 +1229,44 @@ impl BoardmarkApp {
                 normalize_single_board(&mut remote_data);
                 self.data = remote_data;
                 self.search_engine.reindex(&self.data);
-                self.sync_status = Some("Đã đồng bộ Turso".to_string());
+                self.sync_status = Some(SyncStatus {
+                    kind: SyncKind::Info,
+                    text: i18n::tr(self.lang(), "Synced with Turso"),
+                });
                 self.active_board_id = self.main_board_id();
             }
             Message::TursoLoaded(Err(e)) => {
-                self.sync_status = Some(format!("Không tải được từ Turso: {e}"));
+                self.sync_status = Some(SyncStatus {
+                    kind: SyncKind::Danger,
+                    text: i18n::trf(self.lang(), "Couldn't load from Turso: {0}", &[&e]),
+                });
             }
             Message::TursoSaved(Ok(report)) => {
-                let time = chrono::Local::now().format("%H:%M:%S");
-                self.sync_status = Some(format!(
-                    "Đã đồng bộ · {time} ({} thay đổi, {} xoá)",
-                    report.changed, report.deleted
-                ));
+                let time = chrono::Local::now().format("%H:%M:%S").to_string();
+                self.sync_status = Some(SyncStatus {
+                    kind: SyncKind::Info,
+                    text: i18n::trf(
+                        self.lang(),
+                        "Synced · {0} ({1} changes, {2} deleted)",
+                        &[
+                            &time,
+                            &report.changed.to_string(),
+                            &report.deleted.to_string(),
+                        ],
+                    ),
+                });
             }
             Message::TursoSaved(Err(e)) => {
-                self.sync_status = Some(format!("Lỗi đồng bộ: {e}"));
+                self.sync_status = Some(SyncStatus {
+                    kind: SyncKind::Danger,
+                    text: i18n::trf(self.lang(), "Sync error: {0}", &[&e]),
+                });
             }
             Message::SyncNow => {
-                self.sync_status = Some("Đang lưu thay đổi…".to_string());
+                self.sync_status = Some(SyncStatus {
+                    kind: SyncKind::Warning,
+                    text: i18n::tr(self.lang(), "Saving changes…"),
+                });
                 return Task::perform(
                     storage::save_to_turso(self.data.clone()),
                     Message::TursoSaved,
@@ -1362,7 +1411,7 @@ impl BoardmarkApp {
                     crate::models::note::Note {
                         id: new_id.clone(),
                         owner_id: self.current_uid(),
-                        title: "Ghi chú mới".to_string(),
+                        title: i18n::tr(self.lang(), "New note title"),
                         content: String::new(),
                         color: "#1D63D8".to_string(),
                         pinned: false,
@@ -1372,7 +1421,7 @@ impl BoardmarkApp {
                     },
                 );
                 self.active_note_id = Some(new_id);
-                self.note_title_input = "Ghi chú mới".to_string();
+                self.note_title_input = i18n::tr(self.lang(), "New note title");
                 self.note_content_input = text_editor::Content::new();
                 self.save();
             }
@@ -1422,7 +1471,10 @@ impl BoardmarkApp {
         }
         if self.pending_save {
             self.pending_save = false;
-            self.sync_status = Some("Đang lưu thay đổi…".to_string());
+            self.sync_status = Some(SyncStatus {
+                kind: SyncKind::Warning,
+                text: i18n::tr(self.lang(), "Saving changes…"),
+            });
             return Task::perform(
                 storage::save_to_turso(self.data.clone()),
                 Message::TursoSaved,
@@ -1543,7 +1595,7 @@ impl BoardmarkApp {
     fn nav_pill<'a>(
         &self,
         icon: iced::widget::svg::Svg<'static>,
-        label: &'static str,
+        label: String,
         active: bool,
         msg: Message,
     ) -> Element<'a, Message> {
@@ -1560,11 +1612,14 @@ impl BoardmarkApp {
 
     fn view_header(&self) -> Element<'_, Message> {
 
+        let lang = self.lang();
         let brand = row![
             crate::icons::app_logo(30.0),
             column![
                 text("Boardmark").size(16).color(theme::text_primary()),
-                text("Không gian làm việc").size(10).color(theme::text_muted()),
+                text(i18n::tr(lang, "Workspace"))
+                    .size(10)
+                    .color(theme::text_muted()),
             ]
             .spacing(1),
         ]
@@ -1580,7 +1635,7 @@ impl BoardmarkApp {
                     theme::text_secondary()
                 },
             ),
-            "Kanban",
+            i18n::tr(lang, "Kanban"),
             self.active_section == WorkspaceSection::Kanban,
             Message::SwitchSection(WorkspaceSection::Kanban),
         );
@@ -1594,7 +1649,7 @@ impl BoardmarkApp {
                     theme::text_secondary()
                 },
             ),
-            "Dấu trang",
+            i18n::tr(lang, "Bookmarks"),
             self.active_section == WorkspaceSection::Bookmarks,
             Message::SwitchSection(WorkspaceSection::Bookmarks),
         );
@@ -1608,7 +1663,7 @@ impl BoardmarkApp {
                     theme::text_secondary()
                 },
             ),
-            "Ghi chú",
+            i18n::tr(lang, "Notes"),
             self.active_section == WorkspaceSection::Notes,
             Message::SwitchSection(WorkspaceSection::Notes),
         );
@@ -1622,7 +1677,7 @@ impl BoardmarkApp {
                     theme::text_secondary()
                 },
             ),
-            "Dự án",
+            i18n::tr(lang, "Projects"),
             self.active_section == WorkspaceSection::Projects,
             Message::SwitchSection(WorkspaceSection::Projects),
         );
@@ -1630,7 +1685,7 @@ impl BoardmarkApp {
         let cmd_btn = button(
             row![
                 crate::icons::command(14.0, theme::text_secondary()),
-                text("Tìm nhanh").size(12).color(theme::text_secondary()),
+                text(i18n::tr(lang, "Search")).size(12).color(theme::text_secondary()),
                 text("⌘K").size(11).color(theme::text_muted()),
             ]
             .spacing(6)
@@ -1660,6 +1715,15 @@ impl BoardmarkApp {
             .padding(9)
             .on_press(Message::ToggleTheme);
 
+        let lang_btn = button(
+            text(lang.code().to_uppercase())
+                .size(11)
+                .color(theme::text_secondary()),
+        )
+        .style(theme::nav_button(false))
+        .padding([6, 10])
+        .on_press(Message::SetLanguage(lang.other().code().to_string()));
+
         let signout_btn = button(crate::icons::logout(15.0, theme::text_secondary()))
             .style(theme::nav_button(false))
             .padding(9)
@@ -1686,6 +1750,7 @@ impl BoardmarkApp {
             drag_space,
             cmd_btn,
             user_chip,
+            lang_btn,
             theme_btn,
             signout_btn,
         ]
@@ -1705,19 +1770,26 @@ impl BoardmarkApp {
     }
 
     fn view_status_bar(&self) -> Element<'_, Message> {
-        let (color, label) = match &self.sync_status {
-            Some(msg) if msg.contains("Lỗi") || msg.contains("Không tải") => {
-                (theme::danger(), msg.as_str())
-            }
-            Some(msg) if msg.contains("Đang") => (theme::warning(), msg.as_str()),
-            Some(msg) => (theme::success(), msg.as_str()),
-            None => (theme::text_muted(), "Turso: chưa đồng bộ"),
+        let color = match &self.sync_status {
+            Some(s) => match s.kind {
+                SyncKind::Danger => theme::danger(),
+                SyncKind::Warning => theme::warning(),
+                SyncKind::Info => theme::success(),
+            },
+            None => theme::text_muted(),
         };
+        let label = self.sync_status.as_ref().map(|s| s.text.clone()).unwrap_or_else(|| {
+            i18n::tr(self.lang(), "Turso: not synced yet")
+        });
 
-        let sync_btn = button(text("Đồng bộ ngay").size(12).color(theme::accent_text()))
-            .style(theme::ghost_button)
-            .padding([4, 12])
-            .on_press(Message::SyncNow);
+        let sync_btn = button(
+            text(i18n::tr(self.lang(), "Sync now"))
+                .size(12)
+                .color(theme::accent_text()),
+        )
+        .style(theme::ghost_button)
+        .padding([4, 12])
+        .on_press(Message::SyncNow);
 
         let bar = row![
             text("●").size(10).color(color),

@@ -2102,7 +2102,30 @@ impl BoardmarkApp {
         theme::set_dark(self.data.dark_mode);
 
         if self.data.user.is_none() {
-            return column![self.view_titlebar(), views::auth_gate::view(self)]
+            let auth = views::auth_gate::view(self);
+            // macOS transparent titlebar: slim drag strip under the traffic
+            // lights so the window stays draggable on the sign-in screen.
+            #[cfg(target_os = "macos")]
+            let auth = {
+                let drag_overlay = container(
+                    row![
+                        iced::widget::horizontal_space().width(Length::Fixed(84.0)),
+                        mouse_area(
+                            container(text(" "))
+                                .width(Length::Fill)
+                                .height(Length::Fixed(28.0)),
+                        )
+                        .on_press(Message::TitlebarDrag),
+                    ]
+                    .width(Length::Fill)
+                    .height(Length::Fixed(28.0)),
+                )
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_y(Alignment::Start);
+                stack![auth, drag_overlay]
+            };
+            return column![self.view_titlebar(), auth]
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .into();
@@ -2366,12 +2389,19 @@ impl BoardmarkApp {
             .on_press(Message::SwitchSection(WorkspaceSection::Kanban));
         let drag_space = mouse_area(iced::widget::horizontal_space())
             .on_press(Message::TitlebarDrag);
-        let drag_top = mouse_area(
-            container(text(" "))
-                .width(Length::Fill)
-                .height(Length::Fixed(24.0)),
-        )
-        .on_press(Message::TitlebarDrag);
+        // Drag regions: top strip (clear of the macOS traffic lights) +
+        // flexible middle space. Brand/logo is a button -> Kanban section.
+        let drag_top = row![
+            iced::widget::horizontal_space().width(Length::Fixed(84.0)),
+            mouse_area(
+                container(text(" "))
+                    .width(Length::Fill)
+                    .height(Length::Fixed(28.0)),
+            )
+            .on_press(Message::TitlebarDrag),
+        ]
+        .width(Length::Fill)
+        .height(Length::Fixed(28.0));
 
         let controls = row![
             brand_btn,

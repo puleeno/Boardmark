@@ -35,22 +35,21 @@ pub fn main() -> iced::Result {
     })
     .subscription(BoardmarkApp::subscription)
     .window({
-        let settings = iced::window::Settings {
+        let mut settings = iced::window::Settings {
             size: Size::new(ws.width.max(800.0), ws.height.max(600.0)),
             min_size: Some(Size::new(800.0, 600.0)),
             position,
             ..Default::default()
         };
-        // Windows: keep decorations for now, add custom controls in UI
-        #[cfg(target_os = "windows")]
+        // macOS: transparent titlebar + content under it = custom chrome with
+        // native rounded corners, shadow and traffic-light buttons.
+        #[cfg(target_os = "macos")]
         {
-            // Keep decorations to ensure window is visible
-            // Custom controls will be rendered in the UI
-        }
-        // Other platforms: default decorations with native titlebar
-        #[cfg(not(target_os = "windows"))]
-        {
-            // Keep default decorations
+            settings.platform_specific = iced::window::settings::PlatformSpecific {
+                title_hidden: true,
+                titlebar_transparent: true,
+                fullsize_content_view: true,
+            };
         }
         settings
     })

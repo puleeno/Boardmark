@@ -99,6 +99,7 @@ pub struct BoardmarkApp {
     // Command Palette
     pub command_query: String,
     pub pending_save: bool,
+    pub sync_status: Option<String>,
     pub dark_mode: bool,
     pub window_state: storage::WindowState,
 
@@ -311,6 +312,7 @@ impl BoardmarkApp {
 
             command_query: String::new(),
             pending_save: false,
+            sync_status: None,
             dark_mode: false,
             window_state: storage::load_window_state(),
             trello_api_key: String::new(),
@@ -1093,6 +1095,7 @@ impl BoardmarkApp {
             // Turso Sync
             Message::TursoLoaded(Ok(remote_data)) => {
                 self.data = remote_data;
+                self.sync_status = Some("Đã đồng bộ Turso".to_string());
                 if self.active_board_id.is_empty()
                     || !self.data.boards.iter().any(|b| b.id == self.active_board_id)
                 {
@@ -1105,7 +1108,15 @@ impl BoardmarkApp {
                         .unwrap_or_default();
                 }
             }
-            Message::TursoLoaded(Err(_)) | Message::TursoSaved(_) => {}
+            Message::TursoLoaded(Err(e)) => {
+                self.sync_status = Some(format!("Không tải được từ Turso: {e}"));
+            }
+            Message::TursoSaved(Ok(())) => {
+                self.sync_status = Some("Đã đồng bộ Turso".to_string());
+            }
+            Message::TursoSaved(Err(e)) => {
+                self.sync_status = Some(format!("Lỗi đồng bộ Turso: {e}"));
+            }
             Message::ToggleDarkMode => {
                 self.dark_mode = !self.dark_mode;
             }
@@ -1490,6 +1501,23 @@ impl BoardmarkApp {
             .padding([6, 12])
             .on_press(Message::SignOut);
 
+        let sync_status = match &self.sync_status {
+            Some(msg) => {
+                let short: String = if msg.chars().count() > 90 {
+                    format!("{}…", msg.chars().take(90).collect::<String>())
+                } else {
+                    msg.clone()
+                };
+                let color = if msg.starts_with("Đã đồng bộ") {
+                    iced::Color::from_rgb(74.0 / 255.0, 222.0 / 255.0, 128.0 / 255.0)
+                } else {
+                    iced::Color::from_rgb(250.0 / 255.0, 204.0 / 255.0, 21.0 / 255.0)
+                };
+                text(short).size(12).color(color)
+            }
+            None => text("").size(12),
+        };
+
         let bar = row![
             brand,
             nav_kanban,
@@ -1497,6 +1525,7 @@ impl BoardmarkApp {
             nav_notes,
             nav_projects,
             iced::widget::horizontal_space(),
+            sync_status,
             cmd_btn,
             theme_btn,
             signout_btn,

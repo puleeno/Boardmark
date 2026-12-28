@@ -453,24 +453,19 @@ pub fn save_local_cache(data: &WorkspaceData) {
     }
 }
 
-fn replica_db_path() -> PathBuf {
-    if let Some(proj_dirs) = ProjectDirs::from("app", "Boardmark", "Boardmark") {
-        let dir = proj_dirs.data_dir();
-        let _ = fs::create_dir_all(dir);
-        dir.join("boardmark_replica.db")
-    } else {
-        PathBuf::from("boardmark_replica.db")
-    }
-}
-
-async fn open_replica_db() -> Result<libsql::Database, String> {
+async fn open_primary_conn() -> Result<libsql::Connection, String> {
     let (url, token) = turso_credentials();
-    let path = replica_db_path();
-    Builder::new_remote_replica(path, url, token)
+    if url.trim().is_empty() {
+        return Err("TURSO_DATABASE_URL is not set".to_string());
+    }
+    let db = Builder::new_remote(url, token)
         .build()
         .await
-        .map_err(|e| format!("Turso replica open error: {}", e))
+        .map_err(|e| format!("Turso connect error: {}", e))?;
+    db.connect()
+        .map_err(|e| format!("Turso connection error: {}", e))
 }
+
 fn turso_credentials() -> (String, String) {
     let _ = dotenvy::dotenv();
     let url = std::env::var("TURSO_DATABASE_URL")
@@ -497,20 +492,20 @@ async fn ensure_schema(conn: &libsql::Connection) -> Result<(), libsql::Error> {
     Ok(())
 }
 
+fn local_cache_secs() -> Option<i64> {
+    let modified = fs::metadata(data_file_path()).ok()?.modified().ok()?;
+    modified.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs() as i64)
+}
+
 pub async fn load_from_turso() -> Result<WorkspaceData, String> {
-    let db = open_replica_db().await?;
-    // Sync remote changes into local replica in background
-    let _ = db.sync().await;
-    let conn = db
-        .connect()
-        .map_err(|e| format!("Turso connection error: {}", e))?;
+    let conn = open_primary_conn().await?;
     ensure_schema(&conn)
         .await
         .map_err(|e| format!("Turso schema error: {}", e))?;
 
     let mut rows = conn
         .query(
-            "SELECT data FROM boardmark_workspace WHERE id = 'default' LIMIT 1",
+            "SELECT data, updated_at FROM boardmark_workspace WHERE id = 'default' LIMIT 1",
             (),
         )
         .await
@@ -518,23 +513,34 @@ pub async fn load_from_turso() -> Result<WorkspaceData, String> {
 
     if let Some(row) = rows.next().await.map_err(|e| format!("Turso row error: {}", e))? {
         let json: String = row.get(0).map_err(|e| format!("Turso get error: {}", e))?;
-        let data: WorkspaceData =
+        let updated_at: i64 = row.get(1).map_err(|e| format!("Turso get error: {}", e))?;
+        let remote: WorkspaceData =
             serde_json::from_str(&json).map_err(|e| format!("JSON parse error: {}", e))?;
-        save_local_cache(&data);
-        return Ok(data);
+
+        let local = load_local_cache();
+        let differs =
+            serde_json::to_value(&local).ok() != serde_json::to_value(&remote).ok();
+        let local_newer = local_cache_secs()
+            .map(|m| m >= updated_at)
+            .unwrap_or(false);
+
+        if differs && local_newer {
+            save_to_turso(local.clone()).await?;
+            return Ok(local);
+        }
+
+        save_local_cache(&remote);
+        return Ok(remote);
     }
 
-    let seeded = WorkspaceData::default();
-    save_to_turso(seeded.clone()).await?;
-    Ok(seeded)
+    let local = load_local_cache();
+    save_to_turso(local.clone()).await?;
+    Ok(local)
 }
 
 pub async fn save_to_turso(data: WorkspaceData) -> Result<(), String> {
     save_local_cache(&data);
-    let db = open_replica_db().await?;
-    let conn = db
-        .connect()
-        .map_err(|e| format!("Turso connection error: {}", e))?;
+    let conn = open_primary_conn().await?;
     ensure_schema(&conn)
         .await
         .map_err(|e| format!("Turso schema error: {}", e))?;
@@ -549,11 +555,6 @@ pub async fn save_to_turso(data: WorkspaceData) -> Result<(), String> {
     )
     .await
     .map_err(|e| format!("Turso save error: {}", e))?;
-
-    // Sync local replica writes to Turso remote
-    db.sync()
-        .await
-        .map_err(|e| format!("Turso sync error: {}", e))?;
 
     Ok(())
 }

@@ -16,7 +16,7 @@
 
 ## 2. Khai báo Turso Database
 
-Ứng dụng sử dụng **Turso** làm cơ sở dữ liệu từ xa, kết hợp với file SQLite cục bộ (`boardmark_replica.db`) để đọc/ghi nhanh và tự động đồng bộ.
+Ứng dụng sử dụng **Turso** làm cơ sở dữ liệu chính (đọc/ghi trực tiếp) và lưu cache local trong `workspace.json` để dùng offline.
 
 ### Bước 1: Tạo database trên Turso
 Nếu chưa có tài khoản/CLI, cài đặt Turso CLI và đăng nhập:
@@ -75,6 +75,5 @@ File thực thi sẽ nằm tại `target/release/boardmark`.
 ## 4. Dữ liệu cục bộ & Trạng thái cửa sổ
 
 Ứng dụng lưu các file cục bộ trong thư mục dữ liệu chuẩn của hệ điều hành (ví dụ trên macOS là `~/Library/Application Support/app.Boardmark.Boardmark/`):
-- `boardmark_replica.db`: Bản sao SQLite cục bộ (Embedded Replica) đồng bộ với Turso.
-- `workspace.json`: Bản sao lưu dự phòng JSON.
+- `workspace.json`: Cache local của toàn bộ workspace, cập nhật mỗi lần thay đổi và dùng khi chưa kết nối được Turso.
 - `window_state.json`: Lưu kích thước (tối thiểu `600×400`) và vị trí cửa sổ để khôi phục khi mở lại app.

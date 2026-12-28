@@ -51,7 +51,7 @@ pub fn main() -> iced::Result {
                 fullsize_content_view: true,
             };
         }
-        // Windows: custom titlebar with no decorations
+        // Windows: custom titlebar with no decorations and custom controls
         #[cfg(target_os = "windows")]
         {
             settings.decorations = false;
@@ -59,6 +59,11 @@ pub fn main() -> iced::Result {
                 undecorated_shadow: true,
                 ..Default::default()
             };
+        }
+        // Other platforms: default decorations
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            // Keep default decorations
         }
         settings
     })

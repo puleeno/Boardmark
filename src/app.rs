@@ -1883,9 +1883,10 @@ impl BoardmarkApp {
         }
     }
 
-    /// Slim custom titlebar: drag area under the native macOS traffic lights.
-    /// On Windows, includes custom window control buttons.
+    /// Custom titlebar with platform-specific window controls.
+    #[cfg(target_os = "macos")]
     fn view_titlebar(&self) -> Element<'_, Message> {
+        // macOS: native traffic lights, just a drag area
         let drag_zone = mouse_area(
             container(
                 text("Boardmark")
@@ -1899,56 +1900,130 @@ impl BoardmarkApp {
         )
         .on_press(Message::TitlebarDrag);
 
-        #[cfg(target_os = "windows")]
-        let window_controls = {
-            let close_btn = button(text("✕").size(14))
-                .padding([0, 12])
-                .height(Length::Fixed(30.0))
-                .style(move |_theme, _status| button::Style {
-                    background: Some(iced::Background::Color(Color::from_rgba8(232, 17, 35, 1.0))),
-                    text_color: Color::WHITE,
-                    border: iced::Border::default(),
-                    ..Default::default()
-                })
-                .on_press(Message::CloseWindow);
+        let bar = row![drag_zone]
+            .width(Length::Fill)
+            .height(Length::Fixed(30.0))
+            .align_y(Alignment::Center);
 
-            let maximize_btn = button(text("□").size(12))
-                .padding([0, 12])
-                .height(Length::Fixed(30.0))
-                .style(move |_theme, _status| button::Style {
-                    background: Some(iced::Background::Color(if theme::is_dark() {
-                        Color::from_rgba8(50, 50, 50, 1.0)
-                    } else {
-                        Color::from_rgba8(240, 240, 240, 1.0)
-                    })),
-                    text_color: theme::text_primary(),
-                    border: iced::Border::default(),
-                    ..Default::default()
-                })
-                .on_press(Message::MaximizeWindow);
+        container(bar)
+            .width(Length::Fill)
+            .style(|_t| iced::widget::container::Style {
+                background: Some(iced::Background::Color(if theme::is_dark() {
+                    Color::from_rgba8(10, 15, 28, 0.9)
+                } else {
+                    Color::from_rgba8(255, 255, 255, 0.92)
+                })),
+                border: iced::Border {
+                    color: theme::border(),
+                    width: 1.0,
+                    radius: 0.0.into(),
+                },
+                ..Default::default()
+            })
+            .into()
+    }
 
-            let minimize_btn = button(text("─").size(12))
-                .padding([0, 12])
-                .height(Length::Fixed(30.0))
-                .style(move |_theme, _status| button::Style {
-                    background: Some(iced::Background::Color(if theme::is_dark() {
-                        Color::from_rgba8(50, 50, 50, 1.0)
-                    } else {
-                        Color::from_rgba8(240, 240, 240, 1.0)
-                    })),
-                    text_color: theme::text_primary(),
-                    border: iced::Border::default(),
-                    ..Default::default()
-                })
-                .on_press(Message::MinimizeWindow);
+    /// Custom titlebar with platform-specific window controls.
+    #[cfg(target_os = "windows")]
+    fn view_titlebar(&self) -> Element<'_, Message> {
+        // Windows: custom window controls (minimize, maximize, close)
+        let drag_zone = mouse_area(
+            container(
+                text("Boardmark")
+                    .size(12)
+                    .color(theme::text_muted()),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+        )
+        .on_press(Message::TitlebarDrag);
 
-            row![minimize_btn, maximize_btn, close_btn]
-        };
+        let close_btn = button(text("✕").size(14))
+            .padding([0, 12])
+            .height(Length::Fixed(30.0))
+            .style(move |_theme, _status| button::Style {
+                background: Some(iced::Background::Color(Color::from_rgba8(232, 17, 35, 1.0))),
+                text_color: Color::WHITE,
+                border: iced::Border::default(),
+                ..Default::default()
+            })
+            .on_press(Message::CloseWindow);
 
-        #[cfg(not(target_os = "windows"))]
-        let window_controls = row![];
+        let maximize_btn = button(text("□").size(12))
+            .padding([0, 12])
+            .height(Length::Fixed(30.0))
+            .style(move |_theme, _status| button::Style {
+                background: Some(iced::Background::Color(if theme::is_dark() {
+                    Color::from_rgba8(50, 50, 50, 1.0)
+                } else {
+                    Color::from_rgba8(240, 240, 240, 1.0)
+                })),
+                text_color: theme::text_primary(),
+                border: iced::Border::default(),
+                ..Default::default()
+            })
+            .on_press(Message::MaximizeWindow);
+
+        let minimize_btn = button(text("─").size(12))
+            .padding([0, 12])
+            .height(Length::Fixed(30.0))
+            .style(move |_theme, _status| button::Style {
+                background: Some(iced::Background::Color(if theme::is_dark() {
+                    Color::from_rgba8(50, 50, 50, 1.0)
+                } else {
+                    Color::from_rgba8(240, 240, 240, 1.0)
+                })),
+                text_color: theme::text_primary(),
+                border: iced::Border::default(),
+                ..Default::default()
+            })
+            .on_press(Message::MinimizeWindow);
+
+        let window_controls = row![minimize_btn, maximize_btn, close_btn];
 
         let bar = row![drag_zone, window_controls]
+            .width(Length::Fill)
+            .height(Length::Fixed(30.0))
+            .align_y(Alignment::Center);
+
+        container(bar)
+            .width(Length::Fill)
+            .style(|_t| iced::widget::container::Style {
+                background: Some(iced::Background::Color(if theme::is_dark() {
+                    Color::from_rgba8(10, 15, 28, 0.9)
+                } else {
+                    Color::from_rgba8(255, 255, 255, 0.92)
+                })),
+                border: iced::Border {
+                    color: theme::border(),
+                    width: 1.0,
+                    radius: 0.0.into(),
+                },
+                ..Default::default()
+            })
+            .into()
+    }
+
+    /// Custom titlebar with platform-specific window controls.
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn view_titlebar(&self) -> Element<'_, Message> {
+        // Other platforms: simple drag area, no custom controls
+        let drag_zone = mouse_area(
+            container(
+                text("Boardmark")
+                    .size(12)
+                    .color(theme::text_muted()),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+        )
+        .on_press(Message::TitlebarDrag);
+
+        let bar = row![drag_zone]
             .width(Length::Fill)
             .height(Length::Fixed(30.0))
             .align_y(Alignment::Center);

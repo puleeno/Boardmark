@@ -6,6 +6,7 @@ mod storage;
 mod theme;
 mod trello_import;
 mod views;
+mod window_chrome;
 
 use app::BoardmarkApp;
 use iced::{Point, Size};
@@ -34,6 +35,7 @@ pub fn main() -> iced::Result {
         size: Size::new(ws.width.max(800.0), ws.height.max(600.0)),
         min_size: Some(Size::new(800.0, 600.0)),
         position,
+        decorations: false,
         ..Default::default()
     })
     .run_with(BoardmarkApp::new)

@@ -1883,47 +1883,7 @@ impl BoardmarkApp {
         }
     }
 
-    /// Custom titlebar with platform-specific window controls.
-    #[cfg(target_os = "macos")]
-    fn view_titlebar(&self) -> Element<'_, Message> {
-        // macOS: native traffic lights, just a drag area
-        let drag_zone = mouse_area(
-            container(
-                text("Boardmark")
-                    .size(12)
-                    .color(theme::text_muted()),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(Alignment::Center)
-            .align_y(Alignment::Center),
-        )
-        .on_press(Message::TitlebarDrag);
-
-        let bar = row![drag_zone]
-            .width(Length::Fill)
-            .height(Length::Fixed(30.0))
-            .align_y(Alignment::Center);
-
-        container(bar)
-            .width(Length::Fill)
-            .style(|_t| iced::widget::container::Style {
-                background: Some(iced::Background::Color(if theme::is_dark() {
-                    Color::from_rgba8(10, 15, 28, 0.9)
-                } else {
-                    Color::from_rgba8(255, 255, 255, 0.92)
-                })),
-                border: iced::Border {
-                    color: theme::border(),
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
-                ..Default::default()
-            })
-            .into()
-    }
-
-    /// Custom titlebar with platform-specific window controls.
+    /// Custom titlebar - only for Windows with custom controls.
     #[cfg(target_os = "windows")]
     fn view_titlebar(&self) -> Element<'_, Message> {
         // Windows: custom window controls (minimize, maximize, close)
@@ -2006,43 +1966,13 @@ impl BoardmarkApp {
             .into()
     }
 
-    /// Custom titlebar with platform-specific window controls.
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    /// Custom titlebar - only for Windows with custom controls.
+    #[cfg(not(target_os = "windows"))]
     fn view_titlebar(&self) -> Element<'_, Message> {
-        // Other platforms: simple drag area, no custom controls
-        let drag_zone = mouse_area(
-            container(
-                text("Boardmark")
-                    .size(12)
-                    .color(theme::text_muted()),
-            )
+        // Other platforms: empty container (use native titlebar)
+        container(text(""))
             .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(Alignment::Center)
-            .align_y(Alignment::Center),
-        )
-        .on_press(Message::TitlebarDrag);
-
-        let bar = row![drag_zone]
-            .width(Length::Fill)
-            .height(Length::Fixed(30.0))
-            .align_y(Alignment::Center);
-
-        container(bar)
-            .width(Length::Fill)
-            .style(|_t| iced::widget::container::Style {
-                background: Some(iced::Background::Color(if theme::is_dark() {
-                    Color::from_rgba8(10, 15, 28, 0.9)
-                } else {
-                    Color::from_rgba8(255, 255, 255, 0.92)
-                })),
-                border: iced::Border {
-                    color: theme::border(),
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
-                ..Default::default()
-            })
+            .height(Length::Fixed(0.0))
             .into()
     }
 

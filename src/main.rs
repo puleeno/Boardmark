@@ -41,16 +41,6 @@ pub fn main() -> iced::Result {
             position,
             ..Default::default()
         };
-        // macOS: transparent titlebar + content under it = custom chrome with
-        // native rounded corners, shadow and traffic-light buttons.
-        #[cfg(target_os = "macos")]
-        {
-            settings.platform_specific = iced::window::settings::PlatformSpecific {
-                title_hidden: true,
-                titlebar_transparent: true,
-                fullsize_content_view: true,
-            };
-        }
         // Windows: custom titlebar with no decorations and custom controls
         #[cfg(target_os = "windows")]
         {
@@ -60,8 +50,8 @@ pub fn main() -> iced::Result {
                 ..Default::default()
             };
         }
-        // Other platforms: default decorations
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        // Other platforms: default decorations with native titlebar
+        #[cfg(not(target_os = "windows"))]
         {
             // Keep default decorations
         }

@@ -794,6 +794,15 @@ fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> El
             ),
         ]
         .spacing(6),
+        column![
+            field_label(i18n::tr(lang, "Tags")),
+            styled_input(
+                i18n::tr(lang, "Tags (comma separated, e.g. personal, company)"),
+                &app.project_tags_input,
+                Message::ProjectTagsChanged,
+            ),
+        ]
+        .spacing(6),
         column![field_label(i18n::tr(lang, "Color")), color_row.wrap()].spacing(8),
         footer,
     ]

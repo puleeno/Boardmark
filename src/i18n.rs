@@ -312,6 +312,10 @@ fn vi(key: &str) -> Option<&'static str> {
         "Instagram" => "Instagram",
         "Twitter / X" => "Twitter / X",
         "No contact methods yet." => "Chưa có phương thức liên lạc nào.",
+        "No checklist items yet." => "Chưa có mục nào.",
+        "Tags (comma separated, e.g. personal, company)" => {
+            "Thẻ (cách nhau bằng dấu phẩy, vd: cá nhân, công ty)"
+        }
         "Group" => "Nhóm",
         "Family" => "Gia đình",
         "Partner" => "Đối tác",

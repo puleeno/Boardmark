@@ -132,8 +132,9 @@ impl SearchEngine {
         }
 
         for project in &data.projects {
+            let body = format!("{}\n{}", project.description, project.tags.join(" "));
             let title = normalize_text(&project.name);
-            let body = normalize_text(&project.description);
+            let body = normalize_text(&body);
             let _ = writer.add_document(doc!(
                 self.kind_field => "project",
                 self.id_field => project.id.as_str(),
@@ -143,8 +144,13 @@ impl SearchEngine {
         }
 
         for note in &data.notes {
+            let mut body = note.content.clone();
+            for item in &note.checklist {
+                body.push('\n');
+                body.push_str(&item.text);
+            }
             let title = normalize_text(&note.title);
-            let body = normalize_text(&note.content);
+            let body = normalize_text(&body);
             let _ = writer.add_document(doc!(
                 self.kind_field => "note",
                 self.id_field => note.id.as_str(),

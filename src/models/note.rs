@@ -1,11 +1,21 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NoteChecklistItem {
+    pub id: String,
+    pub text: String,
+    pub done: bool,
+    pub position: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Note {
     pub id: String,
     pub owner_id: String,
     pub title: String,
     pub content: String,
+    #[serde(default)]
+    pub checklist: Vec<NoteChecklistItem>,
     pub color: String,
     pub pinned: bool,
     pub archived: bool,

@@ -168,6 +168,7 @@ pub enum Message {
     AuthEmailChanged(String),
     SignInLocal,
     SignOut,
+    ToggleTheme,
 
     // Navigation
     SwitchSection(WorkspaceSection),
@@ -461,6 +462,10 @@ impl BoardmarkApp {
             }
             Message::SignOut => {
                 self.data.user = None;
+                self.save();
+            }
+            Message::ToggleTheme => {
+                self.data.dark_mode = !self.data.dark_mode;
                 self.save();
             }
 
@@ -1353,6 +1358,7 @@ impl BoardmarkApp {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
+        theme::set_dark(self.data.dark_mode);
         if self.data.user.is_none() {
             return views::auth_gate::view(self);
         }
@@ -1515,6 +1521,16 @@ impl BoardmarkApp {
         .padding([5, 10])
         .style(theme::glass_card);
 
+        let theme_icon = if self.data.dark_mode {
+            crate::icons::sun(15.0, theme::text_secondary())
+        } else {
+            crate::icons::moon(15.0, theme::text_secondary())
+        };
+        let theme_btn = button(theme_icon)
+            .style(theme::nav_button(false))
+            .padding(9)
+            .on_press(Message::ToggleTheme);
+
         let signout_btn = button(crate::icons::logout(15.0, theme::text_secondary()))
             .style(theme::nav_button(false))
             .padding(9)
@@ -1529,6 +1545,7 @@ impl BoardmarkApp {
             iced::widget::horizontal_space(),
             cmd_btn,
             user_chip,
+            theme_btn,
             signout_btn,
         ]
         .spacing(8)

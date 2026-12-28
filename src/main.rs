@@ -22,7 +22,13 @@ pub fn main() -> iced::Result {
         BoardmarkApp::update,
         BoardmarkApp::view,
     )
-    .theme(|_| iced::Theme::Dark)
+    .theme(|app: &BoardmarkApp| {
+        if app.data.dark_mode {
+            iced::Theme::Dark
+        } else {
+            iced::Theme::Light
+        }
+    })
     .subscription(BoardmarkApp::subscription)
     .window(iced::window::Settings {
         size: Size::new(ws.width.max(800.0), ws.height.max(600.0)),

@@ -34,6 +34,12 @@ pub struct WorkspaceData {
     pub bookmarks: Vec<Bookmark>,
     #[serde(default)]
     pub notes: Vec<Note>,
+    #[serde(default = "default_dark_mode")]
+    pub dark_mode: bool,
+}
+
+fn default_dark_mode() -> bool {
+    true
 }
 
 impl Default for WorkspaceData {
@@ -374,6 +380,7 @@ impl WorkspaceData {
             collections,
             bookmarks,
             notes,
+            dark_mode: true,
         }
     }
 }
@@ -546,6 +553,7 @@ fn empty_workspace() -> WorkspaceData {
         collections: Vec::new(),
         bookmarks: Vec::new(),
         notes: Vec::new(),
+        dark_mode: true,
     }
 }
 

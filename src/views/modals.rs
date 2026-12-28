@@ -244,7 +244,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
                 button(
                     row![
                         if item.done {
-                            crate::icons::check(13.0, Color::from_rgb8(74, 222, 128))
+                            crate::icons::check(13.0, theme::success())
                         } else {
                             crate::icons::x(13.0, theme::text_muted())
                         },

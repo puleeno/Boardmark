@@ -63,7 +63,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                 container(text(format!("{} thẻ", card_count)).size(11).color(theme::text_secondary()))
                     .padding([3, 10])
                     .style(theme::pill_badge(
-                        Color::from_rgba8(255, 255, 255, 0.07),
+                        theme::surface_strong(),
                         theme::text_secondary(),
                     )),
             ]

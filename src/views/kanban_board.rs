@@ -83,9 +83,9 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     let toolbar_container = container(toolbar)
         .width(Length::Fill)
         .style(|_t| container::Style {
-            background: Some(iced::Background::Color(Color::from_rgba8(7, 11, 20, 0.72))),
+            background: Some(iced::Background::Color(theme::fill(0.72))),
             border: iced::Border {
-                color: Color::from_rgba8(255, 255, 255, 0.07),
+                color: theme::border(),
                 width: 1.0,
                 radius: 0.0.into(),
             },
@@ -125,7 +125,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             container(text(count_label).size(11).color(theme::text_secondary()))
                 .padding([2, 9])
                 .style(theme::pill_badge(
-                    Color::from_rgba8(255, 255, 255, 0.07),
+                    theme::surface_strong(),
                     theme::text_secondary(),
                 )),
             button(crate::icons::x(13.0, theme::text_muted()))
@@ -278,14 +278,23 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                 container(foreground)
                     .width(Length::Fill)
                     .height(Length::Fill)
-                    .style(move |_t| container::Style {
-                        background: Some(iced::Background::Color(Color {
-                            r: (bg_color.r * 0.35).max(0.02),
-                            g: (bg_color.g * 0.35).max(0.02),
-                            b: (bg_color.b * 0.35).max(0.02),
-                            a: 1.0,
-                        })),
-                        ..Default::default()
+                    .style(move |_t| {
+                        let adj = |v: f32| {
+                            if theme::is_dark() {
+                                (v * 0.35).max(0.02)
+                            } else {
+                                v + (1.0 - v) * 0.78
+                            }
+                        };
+                        container::Style {
+                            background: Some(iced::Background::Color(Color {
+                                r: adj(bg_color.r),
+                                g: adj(bg_color.g),
+                                b: adj(bg_color.b),
+                                a: 1.0,
+                            })),
+                            ..Default::default()
+                        }
                     })
                     .into()
             }
@@ -347,18 +356,18 @@ fn view_card_item<'a>(_app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a
         let (bg, fg) = match state {
             DueState::Completed => (
                 Color::from_rgba8(34, 197, 94, 0.18),
-                Color::from_rgb8(74, 222, 128),
+                theme::success(),
             ),
             DueState::Overdue => (
                 Color::from_rgba8(244, 63, 94, 0.18),
-                Color::from_rgb8(251, 113, 133),
+                theme::danger(),
             ),
             DueState::Today => (
                 Color::from_rgba8(251, 191, 36, 0.18),
-                Color::from_rgb8(251, 191, 36),
+                theme::warning(),
             ),
             _ => (
-                Color::from_rgba8(255, 255, 255, 0.07),
+                theme::surface_strong(),
                 theme::text_secondary(),
             ),
         };
@@ -375,7 +384,7 @@ fn view_card_item<'a>(_app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a
             text(format!("☑ {}/{}", card.checklist_done, card.checklist_total))
                 .size(11)
                 .color(if done {
-                    Color::from_rgb8(74, 222, 128)
+                    theme::success()
                 } else {
                     theme::text_muted()
                 }),
@@ -401,12 +410,10 @@ fn view_card_item<'a>(_app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a
             let (border_color, bg_alpha) = match status {
                 button::Status::Hovered => (Color::from_rgba8(139, 124, 255, 0.6), 0.92_f32),
                 button::Status::Pressed => (Color::from_rgba8(139, 124, 255, 0.8), 0.96_f32),
-                _ => (Color::from_rgba8(255, 255, 255, 0.09), 0.82_f32),
+                _ => (theme::border(), 0.82_f32),
             };
             button::Style {
-                background: Some(iced::Background::Color(Color::from_rgba(
-                    0.07, 0.1, 0.18, bg_alpha,
-                ))),
+                background: Some(iced::Background::Color(theme::fill(bg_alpha))),
                 border: iced::Border {
                     color: border_color,
                     width: 1.0,

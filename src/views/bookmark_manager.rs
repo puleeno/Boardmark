@@ -243,7 +243,7 @@ fn view_bookmark_card<'a>(bm: &'a Bookmark, is_grid: bool) -> Element<'a, Messag
             container(text(format!("#{}", t)).size(10).color(theme::text_secondary()))
                 .padding([2, 8])
                 .style(theme::pill_badge(
-                    Color::from_rgba8(255, 255, 255, 0.06),
+                    theme::surface_strong(),
                     theme::text_secondary(),
                 )),
         );

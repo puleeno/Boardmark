@@ -122,13 +122,13 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             background: Some(iced::Background::Color(if is_today {
                 Color::from_rgba8(139, 124, 255, 0.08)
             } else {
-                Color::from_rgba8(255, 255, 255, 0.04)
+                theme::surface()
             })),
             border: iced::Border {
                 color: if is_today {
                     Color::from_rgba8(139, 124, 255, 0.5)
                 } else {
-                    Color::from_rgba8(255, 255, 255, 0.07)
+                    theme::border()
                 },
                 width: 1.0,
                 radius: 12.0.into(),

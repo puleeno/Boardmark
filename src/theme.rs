@@ -1,30 +1,85 @@
 use iced::widget::{button, container, text_editor, text_input};
 use iced::{Background, Border, Color, Shadow, Vector};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+// ---------- mode ----------
+
+static IS_DARK: AtomicBool = AtomicBool::new(true);
+
+pub fn set_dark(dark: bool) {
+    IS_DARK.store(dark, Ordering::Relaxed);
+}
+
+pub fn is_dark() -> bool {
+    IS_DARK.load(Ordering::Relaxed)
+}
 
 // ---------- palette ----------
 
 pub fn bg_base() -> Color {
-    Color::from_rgb8(7, 11, 20) // #070B14
+    if is_dark() {
+        Color::from_rgb8(7, 11, 20) // #070B14
+    } else {
+        Color::from_rgb8(238, 241, 248) // #EEF1F8
+    }
 }
 
 pub fn bg_raised() -> Color {
-    Color::from_rgb8(12, 18, 32) // #0C1220
+    if is_dark() {
+        Color::from_rgb8(12, 18, 32) // #0C1220
+    } else {
+        Color::from_rgb8(255, 255, 255)
+    }
 }
 
 pub fn surface() -> Color {
-    Color::from_rgba8(255, 255, 255, 0.05)
+    if is_dark() {
+        Color::from_rgba8(255, 255, 255, 0.05)
+    } else {
+        Color::from_rgba8(255, 255, 255, 0.82)
+    }
 }
 
 pub fn surface_strong() -> Color {
-    Color::from_rgba8(255, 255, 255, 0.09)
+    if is_dark() {
+        Color::from_rgba8(255, 255, 255, 0.09)
+    } else {
+        Color::from_rgba8(15, 23, 42, 0.07)
+    }
+}
+
+/// Neutral overlay for hover/pressed states — white in dark, ink in light.
+pub fn overlay(alpha: f32) -> Color {
+    if is_dark() {
+        Color::from_rgba(1.0, 1.0, 1.0, alpha)
+    } else {
+        Color::from_rgba(0.12, 0.16, 0.28, alpha)
+    }
+}
+
+/// Card/modal fill at arbitrary opacity.
+pub fn fill(alpha: f32) -> Color {
+    if is_dark() {
+        Color::from_rgba(0.07, 0.10, 0.18, alpha)
+    } else {
+        Color::from_rgba(1.0, 1.0, 1.0, alpha)
+    }
 }
 
 pub fn border() -> Color {
-    Color::from_rgba8(255, 255, 255, 0.09)
+    if is_dark() {
+        Color::from_rgba8(255, 255, 255, 0.09)
+    } else {
+        Color::from_rgba8(15, 23, 42, 0.10)
+    }
 }
 
 pub fn border_strong() -> Color {
-    Color::from_rgba8(255, 255, 255, 0.16)
+    if is_dark() {
+        Color::from_rgba8(255, 255, 255, 0.16)
+    } else {
+        Color::from_rgba8(15, 23, 42, 0.20)
+    }
 }
 
 pub fn accent() -> Color {
@@ -32,35 +87,67 @@ pub fn accent() -> Color {
 }
 
 pub fn accent_soft() -> Color {
-    Color::from_rgba8(139, 124, 255, 0.16)
+    if is_dark() {
+        Color::from_rgba8(139, 124, 255, 0.16)
+    } else {
+        Color::from_rgba8(109, 92, 246, 0.12)
+    }
 }
 
 pub fn accent_text() -> Color {
-    Color::from_rgb8(196, 184, 255)
+    if is_dark() {
+        Color::from_rgb8(196, 184, 255)
+    } else {
+        Color::from_rgb8(109, 92, 246)
+    }
 }
 
 pub fn text_primary() -> Color {
-    Color::from_rgb8(240, 244, 255)
+    if is_dark() {
+        Color::from_rgb8(240, 244, 255)
+    } else {
+        Color::from_rgb8(22, 29, 51) // #161D33
+    }
 }
 
 pub fn text_secondary() -> Color {
-    Color::from_rgb8(154, 168, 199)
+    if is_dark() {
+        Color::from_rgb8(154, 168, 199)
+    } else {
+        Color::from_rgb8(78, 91, 122) // #4E5B7A
+    }
 }
 
 pub fn text_muted() -> Color {
-    Color::from_rgb8(98, 112, 145)
+    if is_dark() {
+        Color::from_rgb8(98, 112, 145)
+    } else {
+        Color::from_rgb8(132, 144, 172) // #8490AC
+    }
 }
 
 pub fn danger() -> Color {
-    Color::from_rgb8(251, 113, 133)
+    if is_dark() {
+        Color::from_rgb8(251, 113, 133)
+    } else {
+        Color::from_rgb8(225, 29, 72) // #E11D48
+    }
 }
 
 pub fn success() -> Color {
-    Color::from_rgb8(74, 222, 128)
+    if is_dark() {
+        Color::from_rgb8(74, 222, 128)
+    } else {
+        Color::from_rgb8(22, 163, 74) // #16A34A
+    }
 }
 
 pub fn warning() -> Color {
-    Color::from_rgb8(251, 191, 36)
+    if is_dark() {
+        Color::from_rgb8(251, 191, 36)
+    } else {
+        Color::from_rgb8(217, 119, 6) // #D97706
+    }
 }
 
 pub fn hex_to_color(hex: &str) -> Color {
@@ -93,6 +180,14 @@ fn radius(r: f32) -> iced::Border {
     }
 }
 
+fn field_bg() -> Color {
+    if is_dark() {
+        Color::from_rgba8(255, 255, 255, 0.05)
+    } else {
+        Color::from_rgba8(15, 23, 42, 0.05)
+    }
+}
+
 // ---------- surfaces ----------
 
 pub fn app_background(_theme: &iced::Theme) -> container::Style {
@@ -113,7 +208,11 @@ pub fn glass_card(_theme: &iced::Theme) -> container::Style {
 
 pub fn column_surface(_theme: &iced::Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(Color::from_rgba8(10, 15, 28, 0.62))),
+        background: Some(Background::Color(if is_dark() {
+            Color::from_rgba8(10, 15, 28, 0.62)
+        } else {
+            Color::from_rgba8(255, 255, 255, 0.78)
+        })),
         border: Border {
             color: border(),
             width: 1.0,
@@ -126,9 +225,13 @@ pub fn column_surface(_theme: &iced::Theme) -> container::Style {
 
 pub fn sidebar_surface(_theme: &iced::Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(Color::from_rgba8(10, 15, 28, 0.85))),
+        background: Some(Background::Color(if is_dark() {
+            Color::from_rgba8(10, 15, 28, 0.85)
+        } else {
+            Color::from_rgba8(255, 255, 255, 0.85)
+        })),
         border: Border {
-            color: Color::from_rgba8(255, 255, 255, 0.06),
+            color: border(),
             width: 1.0,
             radius: 0.0.into(),
         },
@@ -139,9 +242,13 @@ pub fn sidebar_surface(_theme: &iced::Theme) -> container::Style {
 
 pub fn header_bar(_theme: &iced::Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(Color::from_rgba8(7, 11, 20, 0.88))),
+        background: Some(Background::Color(if is_dark() {
+            Color::from_rgba8(7, 11, 20, 0.88)
+        } else {
+            Color::from_rgba8(255, 255, 255, 0.88)
+        })),
         border: Border {
-            color: Color::from_rgba8(255, 255, 255, 0.07),
+            color: border(),
             width: 1.0,
             radius: 0.0.into(),
         },
@@ -152,9 +259,13 @@ pub fn header_bar(_theme: &iced::Theme) -> container::Style {
 
 pub fn status_bar(_theme: &iced::Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(Color::from_rgba8(7, 11, 20, 0.96))),
+        background: Some(Background::Color(if is_dark() {
+            Color::from_rgba8(7, 11, 20, 0.96)
+        } else {
+            Color::from_rgba8(255, 255, 255, 0.95)
+        })),
         border: Border {
-            color: Color::from_rgba8(255, 255, 255, 0.07),
+            color: border(),
             width: 1.0,
             radius: 0.0.into(),
         },
@@ -165,7 +276,11 @@ pub fn status_bar(_theme: &iced::Theme) -> container::Style {
 
 pub fn modal_backdrop(_theme: &iced::Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(Color::from_rgba8(3, 5, 10, 0.72))),
+        background: Some(Background::Color(if is_dark() {
+            Color::from_rgba8(3, 5, 10, 0.72)
+        } else {
+            Color::from_rgba8(30, 41, 80, 0.35)
+        })),
         ..Default::default()
     }
 }
@@ -235,11 +350,11 @@ pub fn primary_button(_theme: &iced::Theme, status: button::Status) -> button::S
 pub fn ghost_button(_theme: &iced::Theme, status: button::Status) -> button::Style {
     let (bg, text) = match status {
         button::Status::Hovered => (
-            Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.08))),
+            Some(Background::Color(overlay(0.08))),
             text_primary(),
         ),
         button::Status::Pressed => (
-            Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.13))),
+            Some(Background::Color(overlay(0.14))),
             text_primary(),
         ),
         _ => (None, text_secondary()),
@@ -284,18 +399,18 @@ pub fn nav_button(active: bool) -> impl Fn(&iced::Theme, button::Status) -> butt
         } else {
             match status {
                 button::Status::Hovered => (
-                    Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.08))),
-                    Color::from_rgba8(255, 255, 255, 0.0),
+                    Some(Background::Color(overlay(0.08))),
+                    Color::TRANSPARENT,
                     text_primary(),
                 ),
                 button::Status::Pressed => (
-                    Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.13))),
-                    Color::from_rgba8(255, 255, 255, 0.0),
+                    Some(Background::Color(overlay(0.14))),
+                    Color::TRANSPARENT,
                     text_primary(),
                 ),
                 _ => (
-                    Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.03))),
-                    Color::from_rgba8(255, 255, 255, 0.0),
+                    Some(Background::Color(overlay(0.04))),
+                    Color::TRANSPARENT,
                     text_secondary(),
                 ),
             }
@@ -430,7 +545,7 @@ pub fn input(_theme: &iced::Theme, status: text_input::Status) -> text_input::St
         _ => border(),
     };
     text_input::Style {
-        background: Background::Color(Color::from_rgba8(255, 255, 255, 0.05)),
+        background: Background::Color(field_bg()),
         border: Border {
             color: border_color,
             width: 1.0,
@@ -450,7 +565,7 @@ pub fn editor(_theme: &iced::Theme, status: text_editor::Status) -> text_editor:
         _ => border(),
     };
     text_editor::Style {
-        background: Background::Color(Color::from_rgba8(255, 255, 255, 0.04)),
+        background: Background::Color(field_bg()),
         border: Border {
             color: border_color,
             width: 1.0,
@@ -468,13 +583,13 @@ pub fn scrollable(
     _status: iced::widget::scrollable::Status,
 ) -> iced::widget::scrollable::Style {
     let rail = || iced::widget::scrollable::Rail {
-        background: Some(Background::Color(Color::from_rgba8(255, 255, 255, 0.04))),
+        background: Some(Background::Color(overlay(0.05))),
         border: Border {
             radius: 4.0.into(),
             ..Default::default()
         },
         scroller: iced::widget::scrollable::Scroller {
-            color: Color::from_rgba8(255, 255, 255, 0.22),
+            color: overlay(0.28),
             border: Border {
                 radius: 4.0.into(),
                 ..Default::default()

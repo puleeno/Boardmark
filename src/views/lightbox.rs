@@ -25,7 +25,10 @@ fn nav_button<'a>(
 
 pub fn view<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
     let lang = app.lang();
-    let Some(LightboxState { attachments, index }) = app.lightbox.as_ref() else {
+    let Some(LightboxState {
+        attachments, index, ..
+    }) = app.lightbox.as_ref()
+    else {
         return text("").into();
     };
     if attachments.is_empty() {
@@ -118,6 +121,10 @@ pub fn view<'a>(app: &'a BoardmarkApp) -> Element<'a, Message> {
         .style(theme::ghost_button)
         .padding([8, 14])
         .on_press(Message::OpenExternalUrl(att.url.clone())),
+        button(crate::icons::trash(14.0, Color::WHITE))
+            .style(theme::ghost_button)
+            .padding(8)
+            .on_press(Message::DeleteViewerAttachment),
         button(crate::icons::x(14.0, Color::WHITE))
             .style(theme::ghost_button)
             .padding(8)

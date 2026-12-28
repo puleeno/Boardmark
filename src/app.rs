@@ -174,6 +174,8 @@ pub struct PendingUpload {
 pub struct LightboxState {
     pub attachments: Vec<Attachment>,
     pub index: usize,
+    /// Entity sở hữu các ảnh — cần để xóa attachment ngay trong lightbox.
+    pub target: AttachmentTarget,
 }
 
 /// Trạng thái cache ảnh thumbnail (download từ URL Catbox).
@@ -633,7 +635,9 @@ pub enum Message {
     AttachmentImageLoaded(String, Result<Vec<u8>, String>),
 
     // Lightbox xem ảnh full-size
-    OpenAttachmentViewer(Vec<Attachment>, usize),
+    OpenAttachmentViewer(AttachmentTarget, Vec<Attachment>, usize),
+    /// Xóa attachment đang xem trong lightbox.
+    DeleteViewerAttachment,
     AttachmentViewerPrev,
     AttachmentViewerNext,
     CloseAttachmentViewer,
@@ -2887,12 +2891,33 @@ impl BoardmarkApp {
                     }
                 }
             }
-            Message::OpenAttachmentViewer(atts, idx) => {
+            Message::OpenAttachmentViewer(target, atts, idx) => {
                 if !atts.is_empty() {
                     self.lightbox = Some(LightboxState {
                         index: idx.min(atts.len() - 1),
                         attachments: atts,
+                        target,
                     });
+                }
+            }
+            Message::DeleteViewerAttachment => {
+                let current = self.lightbox.as_ref().and_then(|lb| {
+                    lb.attachments
+                        .get(lb.index)
+                        .map(|a| (lb.target.clone(), a.id.clone()))
+                });
+                if let Some((target, att_id)) = current {
+                    self.remove_attachment_from_target(&target, &att_id);
+                    // Cập nhật snapshot trong lightbox: bỏ ảnh vừa xóa,
+                    // đóng lightbox nếu không còn ảnh nào.
+                    if let Some(lb) = &mut self.lightbox {
+                        lb.attachments.remove(lb.index);
+                        if lb.attachments.is_empty() {
+                            self.lightbox = None;
+                        } else {
+                            lb.index = lb.index.min(lb.attachments.len() - 1);
+                        }
+                    }
                 }
             }
             Message::AttachmentViewerPrev => {

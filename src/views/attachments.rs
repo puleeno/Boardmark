@@ -27,7 +27,7 @@ fn thumbnail<'a>(
     index: usize,
     att: &'a Attachment,
 ) -> Element<'a, Message> {
-    let viewer_msg = Message::OpenAttachmentViewer(attachments.to_vec(), index);
+    let viewer_msg = Message::OpenAttachmentViewer(target.clone(), attachments.to_vec(), index);
     let image_el: Element<'_, Message> = match app.attachment_images.get(&att.url) {
         Some(AttachmentImageState::Ready(handle)) => {
             iced::widget::image::Image::new(handle.clone())
@@ -74,11 +74,16 @@ fn thumbnail<'a>(
         column![
             mouse_area(image_el).on_press(viewer_msg),
             row![
+                // Giới hạn width để tên file dài không đẩy nút xóa/open ra ngoài card.
                 column![
-                    text(&att.file_name).size(11).color(theme::text_primary()),
+                    text(&att.file_name)
+                        .size(11)
+                        .color(theme::text_primary())
+                        .width(Length::Fixed(78.0)),
                     text(format_size(att.size)).size(10).color(theme::text_muted()),
                 ]
-                .spacing(1),
+                .spacing(1)
+                .width(Length::Fixed(80.0)),
                 iced::widget::horizontal_space(),
                 button(crate::icons::external(12.0, theme::text_muted()))
                     .style(theme::ghost_button)
@@ -98,7 +103,7 @@ fn thumbnail<'a>(
         .spacing(6),
     )
     .padding(10)
-    .width(Length::Fixed(150.0))
+    .width(Length::Fixed(170.0))
     .style(theme::glass_card)
     .into()
 }

@@ -1,4 +1,4 @@
-#![cfg_attr(target_os = "windows", windows_subsystem = "console")]
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod app;
 mod attachments;
@@ -71,7 +71,7 @@ fn run() -> iced::Result {
     })
     .subscription(BoardmarkApp::subscription)
     .window({
-        let mut settings = iced::window::Settings {
+        let settings = iced::window::Settings {
             size: Size::new(ws.width.max(800.0), ws.height.max(600.0)),
             min_size: Some(Size::new(800.0, 600.0)),
             position,

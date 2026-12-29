@@ -82,7 +82,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
 
     let labels_btn = button(
         row![
-            text("🏷").size(12),
+            crate::icons::tags(13.0, theme::text_secondary()),
             text(i18n::tr(lang, "Tags")).size(12).color(theme::text_secondary()),
         ]
         .spacing(6)

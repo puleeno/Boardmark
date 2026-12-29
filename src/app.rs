@@ -17,8 +17,8 @@ use crate::models::account::{Account, AccountType, ACCOUNT_TYPE_COLORS};
 use crate::models::contact::{Contact, CONTACT_COLORS};
 use crate::models::note::NoteChecklistItem;
 use crate::models::kanban::{
-    BackgroundType, Board, BoardCard, BoardList, CardComment, CardFilters,
-    CardPriority, ChecklistItem, Project, ViewMode, WorkspaceSection,
+    BackgroundType, Board, BoardCard, BoardLabel, BoardList, CardComment, CardFilters,
+    CardPriority, ChecklistItem, Project, ViewMode, WorkspaceSection, LABEL_COLORS,
     PROJECT_COLORS,
 };
 use crate::i18n::{self, Lang};
@@ -47,6 +47,8 @@ pub enum ActiveModal {
     AccountForm(Option<String>), // None = create, Some(id) = edit
     AccountTypes,                // quản lý loại tài khoản
     AccountTypeForm(Option<String>),
+    LabelManager,                // quản lý thẻ (label) của board
+    LabelForm(Option<String>),   // None = tạo, Some(id) = sửa thẻ
 }
 
 /// Dropdown nào đang mở trong card detail header.
@@ -248,6 +250,7 @@ fn normalize_single_board(data: &mut WorkspaceData) {
             starred: true,
             archived: false,
             position: 1000,
+            labels: Vec::new(),
             created_at: now,
             updated_at: now,
         });
@@ -328,6 +331,10 @@ pub struct BoardmarkApp {
     pub project_desc_input: String,
     pub project_color_input: String,
     pub project_tags_input: String,
+
+    // Label Manager inputs (thêm mới trong modal quản lý + sửa trong form)
+    pub label_name_input: String,
+    pub label_color_input: String,
 
     // Bookmark Manager state
     pub bm_scope: BookmarkFilterScope,
@@ -523,6 +530,15 @@ pub enum Message {
     BoardBackgroundFilePicked(Option<String>),
     SaveBoard,
 
+    // Label Manager (thẻ của board)
+    OpenLabelManager,
+    AddLabel,
+    EditLabel(String),
+    DeleteLabel(String),
+    SaveLabel,
+    NewLabelNameChanged(String),
+    NewLabelColorChanged(String),
+
     // Project Modal
     ProjectNameChanged(String),
     ProjectDescChanged(String),
@@ -696,6 +712,9 @@ impl BoardmarkApp {
             project_color_input: PROJECT_COLORS[0].to_string(),
             project_tags_input: String::new(),
 
+            label_name_input: String::new(),
+            label_color_input: LABEL_COLORS[0].to_string(),
+
             bm_scope: BookmarkFilterScope::All,
             bm_search: String::new(),
 
@@ -769,6 +788,7 @@ impl BoardmarkApp {
             search_engine: SharedSearchEngine::new(SearchEngine::new()),
         };
         storage::ensure_account_types(&mut app.data);
+        storage::ensure_board_labels(&mut app.data);
         {
             let mut engine = SearchEngine::new();
             engine.reindex(&app.data);
@@ -977,6 +997,32 @@ impl BoardmarkApp {
 
     pub fn lang(&self) -> Lang {
         Lang::from_code(&self.data.language)
+    }
+
+    /// Thẻ (label) của board đang mở — App dùng đúng 1 board duy nhất.
+    pub fn board_labels(&self) -> &[BoardLabel] {
+        self.data
+            .boards
+            .iter()
+            .find(|b| b.id == self.active_board_id)
+            .or_else(|| self.data.boards.first())
+            .map(|b| b.labels.as_slice())
+            .unwrap_or(&[])
+    }
+
+    /// Tra thẻ theo id: ưu tiên thẻ custom của board, fallback về
+    /// BOARD_LABELS cho dữ liệu cũ chưa migrate. Trả về (tên, màu hex).
+    pub fn resolve_label(&self, id: &str) -> Option<(String, String)> {
+        if let Some(l) = self.board_labels().iter().find(|l| l.id == id) {
+            return Some((l.name.clone(), l.color.clone()));
+        }
+        crate::models::kanban::find_label(id)
+            .map(|d| (d.name.to_string(), d.color.to_string()))
+    }
+
+    /// Màu kế tiếp trong bảng màu thẻ — dùng khi mở form thêm thẻ mới.
+    fn next_label_color(&self) -> String {
+        LABEL_COLORS[self.board_labels().len() % LABEL_COLORS.len()].to_string()
     }
 
     fn open_card_detail(&mut self, card_id: &str) {
@@ -1381,6 +1427,25 @@ impl BoardmarkApp {
                             ..Default::default()
                         };
                     }
+                    ActiveModal::LabelManager => {
+                        self.label_name_input.clear();
+                        self.label_color_input = self.next_label_color();
+                    }
+                    ActiveModal::LabelForm(Some(id)) => {
+                        let found = self
+                            .board_labels()
+                            .iter()
+                            .find(|l| &l.id == id)
+                            .map(|l| (l.name.clone(), l.color.clone()));
+                        if let Some((name, color)) = found {
+                            self.label_name_input = name;
+                            self.label_color_input = color;
+                        }
+                    }
+                    ActiveModal::LabelForm(None) => {
+                        self.label_name_input.clear();
+                        self.label_color_input = self.next_label_color();
+                    }
                     ActiveModal::CommandPalette => {
                         self.command_query.clear();
                     }
@@ -1636,7 +1701,7 @@ impl BoardmarkApp {
                     if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
                         if let Some(pos) = card.label_ids.iter().position(|l| l == &label_id) {
                             card.label_ids.remove(pos);
-                        } else if card.label_ids.len() < 8 {
+                        } else {
                             card.label_ids.push(label_id);
                         }
                         card.updated_at = Utc::now().timestamp();
@@ -1800,6 +1865,67 @@ impl BoardmarkApp {
                     self.active_modal = ActiveModal::None;
                     self.save();
                 }
+            }
+
+            // Label Manager (thẻ của board)
+            Message::OpenLabelManager => {
+                return self.update(Message::OpenModal(ActiveModal::LabelManager));
+            }
+            Message::NewLabelNameChanged(v) => self.label_name_input = v,
+            Message::NewLabelColorChanged(v) => self.label_color_input = v,
+            Message::AddLabel => {
+                let name = self.label_name_input.trim().to_string();
+                if !name.is_empty() {
+                    let label = BoardLabel {
+                        id: Uuid::new_v4().to_string(),
+                        name,
+                        color: self.label_color_input.clone(),
+                    };
+                    if let Some(b) = self.data.boards.first_mut() {
+                        b.labels.push(label);
+                        b.updated_at = Utc::now().timestamp();
+                    }
+                    self.label_name_input.clear();
+                    self.label_color_input = self.next_label_color();
+                    self.save();
+                }
+            }
+            Message::EditLabel(id) => {
+                return self.update(Message::OpenModal(ActiveModal::LabelForm(Some(id))));
+            }
+            Message::SaveLabel => {
+                let name = self.label_name_input.trim().to_string();
+                if !name.is_empty() {
+                    if let ActiveModal::LabelForm(Some(id)) = &self.active_modal {
+                        let id = id.clone();
+                        if let Some(b) = self.data.boards.first_mut() {
+                            if let Some(l) = b.labels.iter_mut().find(|l| l.id == id) {
+                                l.name = name;
+                                l.color = self.label_color_input.clone();
+                            }
+                            b.updated_at = Utc::now().timestamp();
+                        }
+                    }
+                    self.active_modal = ActiveModal::LabelManager;
+                    self.save();
+                }
+            }
+            Message::DeleteLabel(id) => {
+                if let Some(b) = self.data.boards.first_mut() {
+                    b.labels.retain(|l| l.id != id);
+                    b.updated_at = Utc::now().timestamp();
+                }
+                for card in &mut self.data.cards {
+                    if let Some(pos) = card.label_ids.iter().position(|l| l == &id) {
+                        card.label_ids.remove(pos);
+                        card.updated_at = Utc::now().timestamp();
+                    }
+                }
+                if matches!(self.active_modal, ActiveModal::LabelForm(Some(ref lid)) if *lid == id)
+                {
+                    self.active_modal = ActiveModal::LabelManager;
+                }
+                self.save();
             }
 
             // Project Modal
@@ -2196,6 +2322,8 @@ impl BoardmarkApp {
                             ActiveModal::ContactForm(_) => Some(Message::SaveContact),
                             ActiveModal::AccountForm(_) => Some(Message::SaveAccount),
                             ActiveModal::AccountTypeForm(_) => Some(Message::SaveAccountType),
+                            ActiveModal::LabelForm(_) => Some(Message::SaveLabel),
+                            ActiveModal::LabelManager => Some(Message::AddLabel),
                             _ => None,
                         };
                         if let Some(m) = submit {
@@ -2229,6 +2357,7 @@ impl BoardmarkApp {
                 self.sync_busy = false;
                 normalize_single_board(&mut remote_data);
                 storage::ensure_account_types(&mut remote_data);
+                storage::ensure_board_labels(&mut remote_data);
                 // dark_mode/language are device-local prefs, not sync items.
                 remote_data.dark_mode = self.data.dark_mode;
                 remote_data.language = self.data.language.clone();

@@ -6,8 +6,7 @@ use iced::{Alignment, Color, Element, Length};
 use crate::app::{ActiveModal, BoardmarkApp, Message};
 use crate::i18n;
 use crate::models::kanban::{
-    find_label, get_due_state, BackgroundType, BoardCard,
-    CardPriority, DueState, ViewMode,
+    get_due_state, BackgroundType, BoardCard, CardPriority, DueState, ViewMode,
 };
 use crate::theme;
 
@@ -81,6 +80,18 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     .padding([7, 12])
     .on_press(Message::OpenModal(ActiveModal::ArchivedCards));
 
+    let labels_btn = button(
+        row![
+            text("🏷").size(12),
+            text(i18n::tr(lang, "Tags")).size(12).color(theme::text_secondary()),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    )
+    .style(theme::ghost_button)
+    .padding([7, 12])
+    .on_press(Message::OpenLabelManager);
+
     let settings_btn = button(
         row![
             crate::icons::settings(14.0, theme::text_secondary()),
@@ -105,6 +116,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         search,
         view_toggle,
         archive_btn,
+        labels_btn,
         settings_btn,
     ]
     .spacing(12)
@@ -447,10 +459,10 @@ fn card_visual<'a>(
     if !card.label_ids.is_empty() {
         let mut labels_row = row![].spacing(5);
         for lid in &card.label_ids {
-            if let Some(def) = find_label(lid) {
-                let lc = theme::hex_to_color(def.color);
+            if let Some((name, color)) = app.resolve_label(lid) {
+                let lc = theme::hex_to_color(&color);
                 labels_row = labels_row.push(
-                    container(text(i18n::tr(lang, def.name)).size(10).color(Color::WHITE))
+                    container(text(i18n::tr(lang, &name)).size(10).color(Color::WHITE))
                         .padding([2, 7])
                         .style(theme::pill_badge(lc, Color::WHITE)),
                 );

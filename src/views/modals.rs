@@ -11,7 +11,7 @@ use crate::i18n::{self, Lang};
 use crate::models::bookmark::{BookmarkContentType, COLLECTION_COLORS};
 use crate::models::contact::{CONTACT_COLORS, CONTACT_GROUPS};
 use crate::models::kanban::{
-    BACKGROUND_PRESETS, BOARD_LABELS, BackgroundType, BoardCard, PROJECT_COLORS, CardPriority,
+    BACKGROUND_PRESETS, LABEL_COLORS, BackgroundType, BoardCard, CardPriority, PROJECT_COLORS,
 };
 use crate::theme;
 
@@ -59,6 +59,8 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         ActiveModal::AccountTypeForm(type_id) => {
             view_account_type_form(app, type_id.as_deref())
         }
+        ActiveModal::LabelManager => view_label_manager(app),
+        ActiveModal::LabelForm(label_id) => view_label_form(app, label_id.as_deref()),
         ActiveModal::CardMenu(card_id) => view_card_menu(app, card_id),
         ActiveModal::MoveCard(card_id) => view_move_card_modal(app, card_id),
         ActiveModal::BookmarkMenu(bm_id) => view_bookmark_menu(app, bm_id),
@@ -73,6 +75,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         ActiveModal::AccountTypes | ActiveModal::AccountTypeForm(_) => {
             Length::Fixed(520.0)
         }
+        ActiveModal::LabelManager | ActiveModal::LabelForm(_) => Length::Fixed(520.0),
         ActiveModal::CardMenu(_)
         | ActiveModal::BookmarkMenu(_)
         | ActiveModal::NoteMenu(_) => Length::Fixed(360.0),
@@ -293,22 +296,31 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     ]
     .spacing(12);
 
-    // Labels
+    // Labels — thẻ động của board, do user quản lý qua Label Manager.
     let mut labels_row = row![].spacing(6);
-    for l in BOARD_LABELS {
-        let active = card.label_ids.iter().any(|id| id == l.id);
+    for l in app.board_labels() {
+        let active = card.label_ids.iter().any(|id| *id == l.id);
+        let lc = theme::hex_to_color(&l.color);
         labels_row = labels_row.push(
             button(
-                text(if active {
-                    format!("✓ {}", i18n::tr(lang, l.name))
-                } else {
-                    i18n::tr(lang, l.name)
-                })
-                .size(11),
+                row![
+                    container(text(" ").size(4))
+                        .width(Length::Fixed(7.0))
+                        .height(Length::Fixed(7.0))
+                        .style(theme::pill_badge(lc, lc)),
+                    text(if active {
+                        format!("✓ {}", i18n::tr(lang, &l.name))
+                    } else {
+                        i18n::tr(lang, &l.name)
+                    })
+                    .size(11),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
             )
-                .style(theme::chip(active))
-                .padding([5, 9])
-                .on_press(Message::ToggleCardLabel(l.id.to_string())),
+            .style(theme::chip(active))
+            .padding([5, 9])
+            .on_press(Message::ToggleCardLabel(l.id.clone())),
         );
     }
 
@@ -988,6 +1000,180 @@ fn view_account_type_form<'a>(
         name_field,
         column![field_label(i18n::tr(lang, "Color")), color_row.wrap()].spacing(8),
         footer,
+    ]
+    .spacing(14)
+    .padding(24)
+    .into()
+}
+
+fn view_label_manager(app: &BoardmarkApp) -> Element<'_, Message> {
+    let lang = app.lang();
+
+    let mut list = column![].spacing(8);
+    for l in app.board_labels() {
+        let count = app
+            .data
+            .cards
+            .iter()
+            .filter(|c| !c.archived && c.label_ids.iter().any(|id| *id == l.id))
+            .count();
+        let col = theme::hex_to_color(&l.color);
+        let lid = l.id.clone();
+        list = list.push(
+            container(
+                row![
+                    container(text(" ").size(4))
+                        .width(Length::Fixed(10.0))
+                        .height(Length::Fixed(10.0))
+                        .style(theme::pill_badge(col, col)),
+                    text(&l.name).size(13).color(theme::text_primary()).width(Length::Fill),
+                    text(i18n::trf(lang, "{0} cards", &[&count.to_string()]))
+                        .size(11)
+                        .color(theme::text_muted()),
+                    button(crate::icons::pencil(13.0, theme::text_muted()))
+                        .style(theme::ghost_button)
+                        .padding(6)
+                        .on_press(Message::EditLabel(lid.clone())),
+                    button(crate::icons::trash(13.0, theme::danger()))
+                        .style(theme::ghost_button)
+                        .padding(6)
+                        .on_press(Message::DeleteLabel(lid.clone())),
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center)
+                .padding([8, 12]),
+            )
+            .style(theme::glass_card),
+        );
+    }
+    if app.board_labels().is_empty() {
+        list = list.push(
+            text(i18n::tr(lang, "No labels yet."))
+                .size(12)
+                .color(theme::text_muted()),
+        );
+    }
+
+    let mut color_row = row![].spacing(9);
+    for &c in LABEL_COLORS {
+        let active = app.label_color_input == c;
+        let col = theme::hex_to_color(c);
+        color_row = color_row.push(
+            button(text(if active { "✓" } else { " " }).size(12).color(Color::WHITE))
+                .style(move |_t, _s| button::Style {
+                    background: Some(iced::Background::Color(col)),
+                    text_color: Color::WHITE,
+                    border: iced::Border {
+                        radius: 999.0.into(),
+                        width: if active { 2.0 } else { 0.0 },
+                        color: theme::accent(),
+                    },
+                    shadow: iced::Shadow::default(),
+                })
+                .width(Length::Fixed(30.0))
+                .height(Length::Fixed(30.0))
+                .on_press(Message::NewLabelColorChanged(c.to_string())),
+        );
+    }
+
+    column![
+        modal_header(lang, i18n::tr(lang, "Manage tags")),
+        scrollable(list)
+            .style(theme::scrollable)
+            .height(Length::Fixed(260.0)),
+        column![
+            field_label(i18n::tr(lang, "Tag name")),
+            styled_input(
+                i18n::tr(lang, "e.g. Design, Marketing..."),
+                &app.label_name_input,
+                Message::NewLabelNameChanged,
+            )
+            .on_submit(Message::AddLabel),
+        ]
+        .spacing(6),
+        column![field_label(i18n::tr(lang, "Color")), color_row.wrap()].spacing(8),
+        row![
+            button(text(i18n::tr(lang, "Close")).size(13).color(theme::text_secondary()))
+                .style(theme::ghost_button)
+                .padding([10, 15])
+                .on_press(Message::CloseModal),
+            iced::widget::horizontal_space(),
+            button(
+                row![
+                    crate::icons::plus(13.0, Color::WHITE),
+                    text(i18n::tr(lang, "Add label")).size(13).color(Color::WHITE),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .style(theme::primary_button)
+            .padding([10, 16])
+            .on_press(Message::AddLabel),
+        ]
+        .spacing(10),
+    ]
+    .spacing(14)
+    .padding(24)
+    .into()
+}
+
+fn view_label_form<'a>(
+    app: &'a BoardmarkApp,
+    label_id: Option<&'a str>,
+) -> Element<'a, Message> {
+    let lang = app.lang();
+    let title_str = if label_id.is_some() {
+        i18n::tr(lang, "Edit label")
+    } else {
+        i18n::tr(lang, "Add label")
+    };
+
+    let mut color_row = row![].spacing(9);
+    for &c in LABEL_COLORS {
+        let active = app.label_color_input == c;
+        let col = theme::hex_to_color(c);
+        color_row = color_row.push(
+            button(text(if active { "✓" } else { " " }).size(12).color(Color::WHITE))
+                .style(move |_t, _s| button::Style {
+                    background: Some(iced::Background::Color(col)),
+                    text_color: Color::WHITE,
+                    border: iced::Border {
+                        radius: 999.0.into(),
+                        width: if active { 2.0 } else { 0.0 },
+                        color: theme::accent(),
+                    },
+                    shadow: iced::Shadow::default(),
+                })
+                .width(Length::Fixed(30.0))
+                .height(Length::Fixed(30.0))
+                .on_press(Message::NewLabelColorChanged(c.to_string())),
+        );
+    }
+
+    column![
+        modal_header(lang, title_str),
+        column![
+            field_label(i18n::tr(lang, "Tag name")),
+            styled_input(
+                i18n::tr(lang, "e.g. Design, Marketing..."),
+                &app.label_name_input,
+                Message::NewLabelNameChanged,
+            ),
+        ]
+        .spacing(6),
+        column![field_label(i18n::tr(lang, "Color")), color_row.wrap()].spacing(8),
+        row![
+            button(text(i18n::tr(lang, "Cancel")).size(13).color(theme::text_secondary()))
+                .style(theme::ghost_button)
+                .padding([10, 15])
+                .on_press(Message::CloseModal),
+            iced::widget::horizontal_space(),
+            button(text(i18n::tr(lang, "Save")).size(13).color(Color::WHITE))
+                .style(theme::primary_button)
+                .padding([10, 18])
+                .on_press(Message::SaveLabel),
+        ]
+        .spacing(10),
     ]
     .spacing(14)
     .padding(24)

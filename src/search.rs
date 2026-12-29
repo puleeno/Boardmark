@@ -14,6 +14,20 @@ use unicode_normalization::UnicodeNormalization;
 use crate::models::kanban::find_label;
 use crate::storage::WorkspaceData;
 
+/// Tên thẻ theo id — ưu tiên thẻ custom của board, fallback về
+/// BOARD_LABELS cho dữ liệu cũ chưa migrate.
+fn label_name(data: &WorkspaceData, label_id: &str) -> Option<String> {
+    if let Some(l) = data
+        .boards
+        .iter()
+        .flat_map(|b| b.labels.iter())
+        .find(|l| l.id == label_id)
+    {
+        return Some(l.name.clone());
+    }
+    find_label(label_id).map(|d| d.name.to_string())
+}
+
 #[derive(Default, Debug)]
 pub struct SearchResults {
     pub cards: HashSet<String>,
@@ -90,9 +104,9 @@ impl SearchEngine {
                 body.push_str(extra);
             }
             for lid in &card.label_ids {
-                if let Some(def) = find_label(lid) {
+                if let Some(name) = label_name(data, lid) {
                     body.push('\n');
-                    body.push_str(def.name);
+                    body.push_str(&name);
                 }
             }
             if let Some(p) = data.projects.iter().find(|p| p.id == card.project_id) {

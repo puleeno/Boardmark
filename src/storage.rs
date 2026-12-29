@@ -12,7 +12,7 @@ use crate::models::bookmark::{Bookmark, BookmarkCollection, BookmarkContentType}
 use crate::models::contact::Contact;
 use crate::models::kanban::{
     BackgroundType, Board, BoardCard, BoardList, CardComment, CardPriority, ChecklistItem,
-    Project,
+    Project, default_board_labels,
 };
 use crate::models::note::Note;
 
@@ -108,6 +108,7 @@ impl WorkspaceData {
             starred: true,
             archived: false,
             position: 1000,
+            labels: default_board_labels(),
             created_at: now,
             updated_at: now,
         }];
@@ -442,6 +443,16 @@ pub fn ensure_account_types(data: &mut WorkspaceData) {
             .map(|u| u.uid.clone())
             .unwrap_or_else(|| "local_user".to_string());
         data.account_types = default_account_type_seeds(&uid, Utc::now().timestamp());
+    }
+}
+
+/// Board cũ chưa có thẻ (label) riêng nào — seed bộ mặc định từ
+/// BOARD_LABELS để card detail luôn có thẻ để gắn.
+pub fn ensure_board_labels(data: &mut WorkspaceData) {
+    for board in &mut data.boards {
+        if board.labels.is_empty() {
+            board.labels = default_board_labels();
+        }
     }
 }
 

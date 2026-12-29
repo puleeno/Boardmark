@@ -498,6 +498,7 @@ pub fn load_window_state() -> WindowState {
         if let Ok(mut ws) = serde_json::from_str::<WindowState>(&content) {
             ws.width = ws.width.max(600.0);
             ws.height = ws.height.max(400.0);
+            crate::platform::sanitize_window_position(&mut ws.x, &mut ws.y, ws.width, ws.height);
             return ws;
         }
     }

@@ -10,12 +10,15 @@ Unicode true
 !define APP_ICON "assets\images\Appicon.svg"
 
 !define INSTALLER_NAME "Boardmark-Setup-${APP_VERSION}.exe"
+!define OUT_FILE "${INSTALLER_NAME}"
 !define INSTALL_REGISTRY_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 !define INSTALL_REGISTRY_WOW64_32_KEY "Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 
 !define MUI_ABORTWARNING
 !define MUI_ICON "assets\images\Appicon.ico"
 !define MUI_UNICON "assets\images\Appicon.ico"
+
+OutFile "${OUT_FILE}"
 
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -34,11 +37,6 @@ Unicode true
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_UNPAGE_FINISH
 
-!define MUI_HEADER_IMAGE
-!define MUI_HEADERIMAGE_BITMAP
-!define MUI_HEADERIMAGE_RIGHT
-!define MUI_HEADERIMAGE_UNCHECKED
-
 !define MUI_WELCOMEFINISHPAGE_TITLE "${APP_NAME} Setup"
 !define MUI_WELCOMEFINISHPAGE_SUBTITLE "Chào mừng đến với trình cài đặt ${APP_NAME}"
 
@@ -48,6 +46,8 @@ Unicode true
 !define MUI_FINISHPAGE_TITLE "${APP_NAME} ${APP_VERSION}"
 !define MUI_FINISHPAGE_SUBTITLE "Cài đặt hoàn tất"
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\README.txt"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\boardmark.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Chạy ${APP_NAME}"
 !define MUI_FINISHPAGE_LINK "Trang chủ"
 !define MUI_FINISHPAGE_LINK_LOCATION "${APP_URL}"
 
@@ -71,7 +71,10 @@ Section "MainSection" SEC01
     File /r ".env"
 
     CreateDirectory "$INSTDIR\assets\images"
+    SetOutPath "$INSTDIR\assets\images"
     File /r "assets\images\*"
+    SetOutPath "$INSTDIR"
+    File /oname=README.txt "README.md"
 
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 
@@ -144,12 +147,6 @@ Section "Uninstall"
         DeleteRegKey HKLM "${INSTALL_REGISTRY_WOW64_32_KEY}"
     ${EndIf}
 SectionEnd
-
-Function .onInitEnd
-FunctionEnd
-
-Function un.onInitEnd
-FunctionEnd
 
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Vietnamese"

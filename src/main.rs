@@ -1,12 +1,15 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "console")]
+
 mod app;
-mod emoji;
 mod attachments;
 mod avatar;
 mod crypto;
+mod emoji;
 mod float_layer;
 mod i18n;
 mod icons;
 mod models;
+mod platform;
 mod search;
 mod storage;
 mod theme;
@@ -16,8 +19,21 @@ mod window_chrome;
 
 use app::BoardmarkApp;
 use iced::{Point, Size};
+use std::process::ExitCode;
 
-pub fn main() -> iced::Result {
+fn main() -> ExitCode {
+    platform::init();
+
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            platform::report_error(&format!("{err:?}"));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> iced::Result {
     let ws = storage::load_window_state();
     let position = match (ws.x, ws.y) {
         (Some(x), Some(y)) => iced::window::Position::Specific(Point::new(x, y)),
@@ -61,8 +77,6 @@ pub fn main() -> iced::Result {
             position,
             ..Default::default()
         };
-        // macOS: transparent titlebar + content under it = custom chrome with
-        // native rounded corners, shadow and traffic-light buttons.
         #[cfg(target_os = "macos")]
         {
             settings.platform_specific = iced::window::settings::PlatformSpecific {

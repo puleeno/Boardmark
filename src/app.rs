@@ -736,7 +736,7 @@ impl BoardmarkApp {
 
             card_title_input: String::new(),
             card_desc_editor: text_editor::Content::new(),
-            card_desc_preview: false,
+            card_desc_preview: true,
             card_desc_md_items: Vec::new(),
             card_due_input: String::new(),
             card_assignee_input: String::new(),
@@ -747,19 +747,19 @@ impl BoardmarkApp {
 
             board_title_input: String::new(),
             board_desc_editor: text_editor::Content::new(),
-            board_desc_preview: false,
+            board_desc_preview: true,
             board_desc_md_items: Vec::new(),
             board_bg_type: BackgroundType::Image,
             board_bg_value: "assets/images/board_cover_mountain_mist_1798332410293.jpg".to_string(),
 
             project_name_input: String::new(),
             project_desc_editor: text_editor::Content::new(),
-            project_desc_preview: false,
+            project_desc_preview: true,
             project_desc_md_items: Vec::new(),
             project_color_input: PROJECT_COLORS[0].to_string(),
             project_tags_input: String::new(),
             account_notes_editor: text_editor::Content::new(),
-            account_notes_preview: false,
+            account_notes_preview: true,
             account_notes_md_items: Vec::new(),
 
             label_name_input: String::new(),
@@ -811,7 +811,7 @@ impl BoardmarkApp {
             note_search: String::new(),
             note_title_input: String::new(),
             note_content_input: text_editor::Content::new(),
-            note_preview: false,
+            note_preview: true,
             note_md_items: Vec::new(),
             note_checklist_text: String::new(),
 
@@ -1101,7 +1101,7 @@ impl BoardmarkApp {
         if let Some(card) = self.data.cards.iter().find(|c| c.id == card_id) {
             self.card_title_input = card.title.clone();
             self.card_desc_editor = text_editor::Content::with_text(&card.description);
-            self.card_desc_preview = false;
+            self.card_desc_preview = true;
             self.card_desc_md_items =
                 crate::views::markdown_view::parse_items(&card.description);
             self.card_due_input = card.due_date.clone();
@@ -1432,7 +1432,7 @@ impl BoardmarkApp {
                         if let Some(b) = self.data.boards.first() {
                             self.board_title_input = b.title.clone();
                             self.board_desc_editor = text_editor::Content::with_text(&b.description);
-                            self.board_desc_preview = false;
+                            self.board_desc_preview = true;
                             self.board_desc_md_items =
                                 crate::views::markdown_view::parse_items(&b.description);
                             self.board_bg_type = b.background_type;
@@ -1480,7 +1480,7 @@ impl BoardmarkApp {
                         if let Some(p) = self.data.projects.iter().find(|p| &p.id == id) {
                             self.project_name_input = p.name.clone();
                             self.project_desc_editor = text_editor::Content::with_text(&p.description);
-                            self.project_desc_preview = false;
+                            self.project_desc_preview = true;
                             self.project_desc_md_items =
                                 crate::views::markdown_view::parse_items(&p.description);
                             self.project_color_input = p.color.clone();
@@ -1491,7 +1491,7 @@ impl BoardmarkApp {
                         self.project_name_input.clear();
                         self.project_desc_editor = text_editor::Content::new();
                         self.project_desc_md_items = Vec::new();
-                        self.project_desc_preview = false;
+                        self.project_desc_preview = true;
                         self.project_color_input = PROJECT_COLORS[0].to_string();
                         self.project_tags_input.clear();
                     }
@@ -1540,7 +1540,7 @@ impl BoardmarkApp {
                             self.account_inputs = account_inputs_from(a);
                             self.account_inputs.form_token = id.clone();
                             self.account_notes_editor = text_editor::Content::with_text(&a.notes);
-                            self.account_notes_preview = false;
+                            self.account_notes_preview = true;
                             self.account_notes_md_items =
                                 crate::views::markdown_view::parse_items(&a.notes);
                         }
@@ -1557,7 +1557,7 @@ impl BoardmarkApp {
                             ..Default::default()
                         };
                         self.account_notes_editor = text_editor::Content::new();
-                        self.account_notes_preview = false;
+                        self.account_notes_preview = true;
                         self.account_notes_md_items = Vec::new();
                     }
                     ActiveModal::AccountTypeForm(Some(id)) => {
@@ -2850,6 +2850,7 @@ impl BoardmarkApp {
                     let content = note.content.clone();
                     self.note_md_items = crate::views::markdown_view::parse_items(&content);
                     self.note_content_input = text_editor::Content::with_text(&content);
+                    self.note_preview = true;
                 }
                 self.note_checklist_text.clear();
             }
@@ -2876,7 +2877,7 @@ impl BoardmarkApp {
                 self.note_title_input = i18n::tr(self.lang(), "New note title");
                 self.note_content_input = text_editor::Content::new();
                 self.note_md_items = Vec::new();
-                self.note_preview = false;
+                self.note_preview = true;
                 self.note_checklist_text.clear();
                 self.save();
             }

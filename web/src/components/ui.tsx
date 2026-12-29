@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 import {
   ChevronLeft,
   ChevronRight,
@@ -570,3 +572,63 @@ export function LoadingScreen() {
 }
 
 export { Upload };
+
+// ---------------- Markdown editor ----------------
+
+export function MarkdownEditor({
+  value,
+  onChange,
+  placeholder,
+  className = '',
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  className?: string;
+}) {
+  const { lang } = useApp();
+  const [editing, setEditing] = useState(false);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (editing && taRef.current) taRef.current.focus();
+  }, [editing]);
+
+  const html = DOMPurify.sanitize(marked.parse(value || '') as string);
+
+  if (!editing) {
+    return (
+      <div className={`markdown-preview ${className}`}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm markdown-edit-btn"
+          onClick={() => setEditing(true)}
+        >
+          {tr(lang, 'Edit')}
+        </button>
+        {value.trim() ? (
+          <div
+            className="markdown-body"
+            dangerouslySetInnerHTML={{ __html: html }}
+            onClick={() => setEditing(true)}
+          />
+        ) : (
+          <div className="muted small" onClick={() => setEditing(true)}>
+            {placeholder || tr(lang, 'Write your note here...')}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <textarea
+      ref={taRef}
+      className={`textarea ${className}`}
+      placeholder={placeholder}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={() => setEditing(false)}
+    />
+  );
+}

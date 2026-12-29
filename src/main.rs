@@ -71,7 +71,7 @@ fn run() -> iced::Result {
     })
     .subscription(BoardmarkApp::subscription)
     .window({
-        let settings = iced::window::Settings {
+        let mut settings = iced::window::Settings {
             size: Size::new(ws.width.max(800.0), ws.height.max(600.0)),
             min_size: Some(Size::new(800.0, 600.0)),
             position,

@@ -79,18 +79,19 @@ pub fn editor<'a>(
     placeholder: String,
     height: iced::Length,
 ) -> iced::Element<'a, Message> {
-    let edit_btn = button(text(i18n::tr(lang, "Edit")).size(11))
-        .style(theme::chip(!preview))
-        .padding([4, 10])
-        .on_press(set_mode(false));
-    let preview_btn = button(text(i18n::tr(lang, "Preview")).size(11))
-        .style(theme::chip(preview))
-        .padding([4, 10])
-        .on_press(set_mode(true));
-
-    let toggle = row![edit_btn, preview_btn]
-        .spacing(4)
-        .align_y(iced::Alignment::Center);
+    let toggle: iced::Element<'a, Message> = if preview {
+        button(text(i18n::tr(lang, "Edit")).size(11))
+            .style(theme::chip(false))
+            .padding([4, 10])
+            .on_press(set_mode(false))
+            .into()
+    } else {
+        button(text(i18n::tr(lang, "Done")).size(11))
+            .style(theme::chip(true))
+            .padding([4, 10])
+            .on_press(set_mode(true))
+            .into()
+    };
 
     let toolbar = row![
         button(text("B").size(11))

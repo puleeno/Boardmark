@@ -14,7 +14,7 @@ import { useApp } from '../store';
 import { formatRelativeDate, tr, trf } from '../i18n';
 import { searchWorkspace } from '../search';
 import { hexToColor, nowSec, uid } from '../utils';
-import { AttachmentSection } from '../components/ui';
+import { AttachmentSection, MarkdownEditor } from '../components/ui';
 import type { Note } from '../types';
 
 export function NotesView() {
@@ -200,16 +200,11 @@ export function NotesView() {
                 {trf(lang, 'Updated: {0}', [formatRelativeDate(lang, activeNote.updated_at)])}
               </span>
             </div>
-            <textarea
-              className="textarea note-content"
+            <MarkdownEditor
+              className="note-content"
               placeholder={tr(lang, 'Write your note here...')}
               value={activeNote.content}
-              onChange={(e) => {
-                const v = e.target.value;
-                updateNote(activeNote.id, (n) => {
-                  n.content = v;
-                });
-              }}
+              onChange={(v) => updateNote(activeNote.id, (n) => { n.content = v; })}
             />
 
             <div className="note-checklist">

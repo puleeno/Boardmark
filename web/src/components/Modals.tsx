@@ -13,6 +13,7 @@ import {
 } from './modals/KanbanModals';
 import {
   AccountFormModal,
+  AccountSettingsModal,
   AccountTypeFormModal,
   AccountTypesModal,
   BookmarkFormModal,
@@ -64,6 +65,8 @@ export function Modals() {
       return <AccountFormModal key={modal.id ?? 'new'} id={modal.id} />;
     case 'accountTypes':
       return <AccountTypesModal />;
+    case 'accountSettings':
+      return <AccountSettingsModal />;
     case 'accountTypeForm':
       return <AccountTypeFormModal key={modal.id ?? 'new'} id={modal.id} />;
     case 'lightbox':

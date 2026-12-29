@@ -73,6 +73,16 @@ export const api = {
       jsonBody({ email, password })
     ),
   logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  changeEmail: (currentPassword: string, newEmail: string) =>
+    request<{ ok: boolean; email: string; exp?: string }>(
+      '/api/auth/change-email',
+      jsonBody({ currentPassword, newEmail })
+    ),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ ok: boolean; email: string; exp?: string }>(
+      '/api/auth/change-password',
+      jsonBody({ currentPassword, newPassword })
+    ),
 
   syncLoad: (local: WorkspaceData | null, baseline: WorkspaceData | null, localMtime: number | null) =>
     request<SyncLoadResponse>('/api/sync/load', jsonBody({ local, baseline, localMtime })),

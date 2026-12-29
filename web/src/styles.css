@@ -425,7 +425,10 @@ html[data-theme='light'] .command-btn { background: rgba(16, 24, 40, 0.03); }
 }
 html[data-theme='light'] .kbd { background: rgba(16, 24, 40, 0.04); }
 .header-spacer { flex: 1; }
-.user-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 4px; }
+.user-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 4px; background: none; border: 0; color: inherit; font: inherit; padding: 4px 6px; border-radius: 999px; cursor: pointer; }
+.user-chip:hover { background: var(--glass-hover, rgba(128, 128, 128, 0.14)); }
+.account-settings-section { display: flex; flex-direction: column; gap: 10px; }
+.account-settings-section + .account-settings-section { border-top: 1px solid rgba(128, 128, 128, 0.18); padding-top: 14px; }
 .user-chip-name { font-size: 12px; font-weight: 600; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lang-code { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; }
 

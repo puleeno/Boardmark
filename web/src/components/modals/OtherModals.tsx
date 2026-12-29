@@ -6,6 +6,7 @@ import {
   FolderOpen,
   KeyRound,
   Kanban,
+  Loader2,
   Pencil,
   Pin,
   Star,
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../api';
 import { useApp } from '../../store';
-import { tr, trf } from '../../i18n';
+import { tr, trf, type Lang } from '../../i18n';
 import {
   ACCOUNT_TYPE_COLORS,
   BOOKMARK_TYPES,
@@ -1330,6 +1331,173 @@ export function AccountTypeFormModal({ id }: { id?: string }) {
         <span className="field-label">{tr(lang, 'Color')}</span>
         <ColorSwatches colors={ACCOUNT_TYPE_COLORS} value={color} onChange={setColor} />
       </div>
+    </ModalShell>
+  );
+}
+
+// ---------------- Account settings (owner sign-in email & password) ----------------
+
+function authErrorText(lang: Lang, message: string): string {
+  const known = [
+    'Current password is incorrect',
+    'Invalid email address',
+    'New password must have at least 8 characters.',
+    'New password is too long',
+    'Too many failed attempts. Try again in 15 minutes.',
+    'Could not save the new email. Try again.',
+    'Could not save the new password. Try again.',
+    'Server is not configured: set OWNER_EMAIL, OWNER_PASSWORD_HASH and PASETO_SECRET_KEY secrets.',
+  ];
+  return known.includes(message) ? tr(lang, message) : message;
+}
+
+export function AccountSettingsModal() {
+  const { data, lang, closeModal, sessionEmail, changeEmail, changePassword, showToast } =
+    useApp();
+  const currentEmail = sessionEmail || data.user?.email || '';
+
+  const [email, setEmail] = useState(currentEmail);
+  const [emailPassword, setEmailPassword] = useState('');
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailBusy, setEmailBusy] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwBusy, setPwBusy] = useState(false);
+
+  async function submitEmail(e: React.FormEvent) {
+    e.preventDefault();
+    if (emailBusy) return;
+    const next = email.trim().toLowerCase();
+    if (!next && emailPassword.length === 0) return;
+    setEmailBusy(true);
+    setEmailError(null);
+    const err = await changeEmail(emailPassword, next);
+    setEmailBusy(false);
+    if (err) {
+      setEmailError(authErrorText(lang, err));
+      return;
+    }
+    setEmailPassword('');
+    setEmail(next);
+    showToast(tr(lang, 'Email changed.'));
+  }
+
+  async function submitPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (pwBusy) return;
+    setPwError(null);
+    if (newPassword.length < 8) {
+      setPwError(tr(lang, 'New password must have at least 8 characters.'));
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError(tr(lang, 'New password and confirmation do not match.'));
+      return;
+    }
+    setPwBusy(true);
+    const err = await changePassword(currentPassword, newPassword);
+    setPwBusy(false);
+    if (err) {
+      setPwError(authErrorText(lang, err));
+      return;
+    }
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    showToast(tr(lang, 'Password changed.'));
+  }
+
+  return (
+    <ModalShell
+      title={tr(lang, 'Account settings')}
+      subtitle={tr(lang, 'Sign-in email and password')}
+      onClose={closeModal}
+      size="md"
+    >
+      <form className="account-settings-section" onSubmit={submitEmail}>
+        <div className="form-section-title">{tr(lang, 'Email')}</div>
+        <div className="muted small">{currentEmail}</div>
+        <Field label={tr(lang, 'New email')}>
+          <input
+            className="input"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </Field>
+        <Field label={tr(lang, 'Current password')}>
+          <input
+            className="input"
+            type="password"
+            autoComplete="current-password"
+            value={emailPassword}
+            onChange={(e) => setEmailPassword(e.target.value)}
+          />
+        </Field>
+        {emailError && <div className="form-error">{emailError}</div>}
+        <div className="modal-foot-row">
+          <span className="header-spacer" />
+          <button
+            className="btn btn-primary"
+            type="submit"
+            disabled={emailBusy || !email.trim() || !emailPassword}
+          >
+            {emailBusy ? <Loader2 size={15} className="spin" /> : null}
+            {tr(lang, 'Change email')}
+          </button>
+        </div>
+      </form>
+
+      <form className="account-settings-section" onSubmit={submitPassword}>
+        <div className="form-section-title">{tr(lang, 'Change password')}</div>
+        <Field label={tr(lang, 'Current password')}>
+          <input
+            className="input"
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
+        </Field>
+        <Field label={tr(lang, 'New password')}>
+          <input
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            placeholder={tr(lang, 'At least 8 characters.')}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
+        </Field>
+        <Field label={tr(lang, 'Confirm new password')}>
+          <input
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+          />
+        </Field>
+        <div className="muted tiny">{tr(lang, 'Changing the password signs out other devices.')}</div>
+        {pwError && <div className="form-error">{pwError}</div>}
+        <div className="modal-foot-row">
+          <span className="header-spacer" />
+          <button
+            className="btn btn-primary"
+            type="submit"
+            disabled={pwBusy || !currentPassword || !newPassword || !confirmPassword}
+          >
+            {pwBusy ? <Loader2 size={15} className="spin" /> : null}
+            {tr(lang, 'Change password')}
+          </button>
+        </div>
+      </form>
     </ModalShell>
   );
 }

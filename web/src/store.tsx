@@ -83,6 +83,10 @@ interface AppContextValue {
   syncNow: () => Promise<void>;
   login: (email: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
+  /** Email of the signed-in owner account (from the PASETO session). */
+  sessionEmail: string;
+  changeEmail: (currentPassword: string, newEmail: string) => Promise<string | null>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<string | null>;
   toast: ToastMessage | null;
   showToast: (text: string, kind?: 'info' | 'danger') => void;
   copyText: (text: string) => Promise<void>;
@@ -119,6 +123,7 @@ function nowTime(): string {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [authState, setAuthState] = useState<AuthState>('loading');
   const [data, setDataState] = useState<WorkspaceData | null>(null);
+  const [sessionEmail, setSessionEmail] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [aiSearchAvailable, setAiSearchAvailable] = useState(false);
 
@@ -490,6 +495,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const me = await api.me();
         authed = me.authenticated;
+        if (me.email) setSessionEmail(me.email);
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
           authed = false;
@@ -587,7 +593,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(
     async (email: string, password: string): Promise<string | null> => {
       try {
-        await api.login(email, password);
+        const res = await api.login(email, password);
+        setSessionEmail(res.email || email.trim().toLowerCase());
         setAuthState('loading');
         try {
           localStorage.setItem(AUTHED_KEY, '1');
@@ -611,8 +618,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
+    setSessionEmail('');
     forceLogout();
   }, [forceLogout]);
+
+  const changeEmail = useCallback(
+    async (currentPassword: string, newEmail: string): Promise<string | null> => {
+      try {
+        const res = await api.changeEmail(currentPassword, newEmail);
+        setSessionEmail(res.email);
+        mutate((d) => {
+          if (d.user) d.user.email = res.email;
+        });
+        return null;
+      } catch (e) {
+        return e instanceof ApiError ? e.message : String(e);
+      }
+    },
+    [mutate]
+  );
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string): Promise<string | null> => {
+      try {
+        await api.changePassword(currentPassword, newPassword);
+        return null;
+      } catch (e) {
+        return e instanceof ApiError ? e.message : String(e);
+      }
+    },
+    []
+  );
 
   const copyText = useCallback(
     async (text: string) => {
@@ -728,6 +764,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       syncNow,
       login,
       logout,
+      sessionEmail,
+      changeEmail,
+      changePassword,
       toast,
       showToast,
       copyText,
@@ -752,6 +791,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     syncNow,
     login,
     logout,
+    sessionEmail,
+    changeEmail,
+    changePassword,
     toast,
     showToast,
     copyText,

@@ -9,7 +9,8 @@
 // The password itself is never stored; only its PBKDF2-SHA256 hash is kept.
 import { pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto';
 
-const ITERATIONS = 210_000;
+// Keep <= 100,000: Cloudflare Workers rejects higher PBKDF2 iteration counts in production.
+const ITERATIONS = 100_000;
 
 if (process.argv.includes('--hash')) {
   // Internal helper: `--hash <password> --salt <b64url>` avoids shell escaping issues.

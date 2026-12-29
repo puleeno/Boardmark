@@ -4,7 +4,7 @@ import { decryptField, encryptField } from './crypto';
 import { loadFromTurso, saveToTurso, type WorkspaceData } from './sync';
 import { aiSearch, updateAiIndex } from './ai';
 import { signPaseto, verifyPaseto } from './paseto';
-import { verifyPassword } from './auth';
+import { hashPassword, verifyPassword } from './auth';
 
 export interface Env {
   KV: KVNamespace;
@@ -32,6 +32,15 @@ interface SessionClaims {
 const TOKEN_ISSUER = 'boardmark';
 const MAX_LOGIN_FAILURES = 10;
 const LOGIN_FAILURE_TTL = 15 * 60; // seconds
+const MIN_PASSWORD_LENGTH = 8;
+const OWNER_AUTH_KEY = 'auth:owner:v1';
+
+interface OwnerAuth {
+  email: string;
+  passwordHash: string;
+  /** Tokens issued before this time (ms) are rejected (set on password change). */
+  epoch: number;
+}
 
 const SESSION_COOKIE = 'bm_session';
 const SESSION_TTL = 60 * 60 * 24 * 30; // 30 days
@@ -68,7 +77,53 @@ function safeStrEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/** Verify the PASETO session cookie. Stateless: no KV lookup. */
+/**
+ * Current owner credentials: KV overrides (after change email/password in Account settings)
+ * with the OWNER_EMAIL / OWNER_PASSWORD_HASH secrets as fallback.
+ */
+async function getOwnerAuth(env: Env): Promise<OwnerAuth> {
+  let stored: Partial<OwnerAuth> | null = null;
+  try {
+    const raw = await env.KV.get(OWNER_AUTH_KEY);
+    if (raw) stored = JSON.parse(raw) as Partial<OwnerAuth>;
+  } catch {
+    stored = null;
+  }
+  const email = String(stored?.email || env.OWNER_EMAIL || '').trim().toLowerCase();
+  const passwordHash = String(stored?.passwordHash || env.OWNER_PASSWORD_HASH || '').trim();
+  const epoch =
+    typeof stored?.epoch === 'number' && Number.isFinite(stored.epoch) ? stored.epoch : 0;
+  return { email, passwordHash, epoch };
+}
+
+async function saveOwnerAuth(env: Env, next: OwnerAuth): Promise<void> {
+  await env.KV.put(OWNER_AUTH_KEY, JSON.stringify(next));
+}
+
+function issueSession(c: any, secret: string, email: string, notBeforeMs = 0) {
+  const now = Math.max(Date.now(), notBeforeMs);
+  const claims: SessionClaims = {
+    iss: TOKEN_ISSUER,
+    sub: email,
+    iat: new Date(now).toISOString(),
+    exp: new Date(now + SESSION_TTL * 1000).toISOString(),
+    jti: randomToken(),
+  };
+  const token = signPaseto(secret, claims);
+  setCookie(c, SESSION_COOKIE, token, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: isHttps(c.req.url),
+    maxAge: SESSION_TTL,
+  });
+  return claims;
+}
+
+/**
+ * Verify the PASETO session cookie. Checks the signature and that the token belongs to
+ * the current owner email and was issued after the last password change.
+ */
 async function getSession(env: Env, request: Request): Promise<SessionClaims | null> {
   const token = getCookieWithHeader(request, SESSION_COOKIE);
   if (!token) return null;
@@ -84,6 +139,9 @@ async function getSession(env: Env, request: Request): Promise<SessionClaims | n
   const expMs = Date.parse(payload.exp);
   if (!Number.isFinite(iatMs) || !Number.isFinite(expMs)) return null;
   if (expMs <= Date.now()) return null;
+  const owner = await getOwnerAuth(env);
+  if (!owner.email || payload.sub.trim().toLowerCase() !== owner.email) return null;
+  if (owner.epoch > 0 && iatMs < owner.epoch) return null;
   return payload as unknown as SessionClaims;
 }
 
@@ -128,8 +186,9 @@ app.get('/api/auth/me', async (c) => {
 });
 
 app.post('/api/auth/login', async (c) => {
-  const ownerEmail = (c.env.OWNER_EMAIL || '').trim().toLowerCase();
-  const passwordHash = (c.env.OWNER_PASSWORD_HASH || '').trim();
+  const owner = await getOwnerAuth(c.env);
+  const ownerEmail = owner.email;
+  const passwordHash = owner.passwordHash;
   const secret = (c.env.PASETO_SECRET_KEY || '').trim();
   if (!ownerEmail || !passwordHash || !secret) {
     return jsonError(
@@ -182,23 +241,77 @@ app.post('/api/auth/login', async (c) => {
     // ignore
   }
 
-  const now = Date.now();
-  const claims: SessionClaims = {
-    iss: TOKEN_ISSUER,
-    sub: ownerEmail,
-    iat: new Date(now).toISOString(),
-    exp: new Date(now + SESSION_TTL * 1000).toISOString(),
-    jti: randomToken(),
-  };
-  const token = signPaseto(secret, claims);
-  setCookie(c, SESSION_COOKIE, token, {
-    path: '/',
-    httpOnly: true,
-    sameSite: 'Lax',
-    secure: isHttps(c.req.url),
-    maxAge: SESSION_TTL,
-  });
+  const claims = issueSession(c, secret, ownerEmail, owner.epoch);
   return c.json({ ok: true, email: ownerEmail, exp: claims.exp });
+});
+
+app.post('/api/auth/change-email', async (c) => {
+  const session = await getSession(c.env, c.req.raw);
+  if (!session) return jsonError('Unauthorized', 401);
+  const secret = (c.env.PASETO_SECRET_KEY || '').trim();
+  if (!secret) return jsonError('Server is not configured: set PASETO_SECRET_KEY secrets.', 503);
+  let body: any;
+  try {
+    body = await c.req.json();
+  } catch {
+    return jsonError('Invalid request body');
+  }
+  const currentPassword = typeof body?.currentPassword === 'string' ? body.currentPassword : '';
+  const newEmail = typeof body?.newEmail === 'string' ? body.newEmail.trim().toLowerCase() : '';
+  if (newEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+    return jsonError('Invalid email address');
+  }
+  const owner = await getOwnerAuth(c.env);
+  if (!owner.email || !owner.passwordHash) {
+    return jsonError('Server is not configured: set OWNER_EMAIL and OWNER_PASSWORD_HASH secrets.', 503);
+  }
+  const passwordOk = await verifyPassword(currentPassword, owner.passwordHash);
+  if (!passwordOk) return jsonError('Current password is incorrect');
+  if (newEmail !== owner.email) {
+    try {
+      await saveOwnerAuth(c.env, { ...owner, email: newEmail });
+    } catch {
+      return jsonError('Could not save the new email. Try again.', 500);
+    }
+  }
+  // Re-issue the session for the new email; tokens for the old email stop working.
+  const claims = issueSession(c, secret, newEmail, owner.epoch);
+  return c.json({ ok: true, email: newEmail, exp: claims.exp });
+});
+
+app.post('/api/auth/change-password', async (c) => {
+  const session = await getSession(c.env, c.req.raw);
+  if (!session) return jsonError('Unauthorized', 401);
+  const secret = (c.env.PASETO_SECRET_KEY || '').trim();
+  if (!secret) return jsonError('Server is not configured: set PASETO_SECRET_KEY secrets.', 503);
+  let body: any;
+  try {
+    body = await c.req.json();
+  } catch {
+    return jsonError('Invalid request body');
+  }
+  const currentPassword = typeof body?.currentPassword === 'string' ? body.currentPassword : '';
+  const newPassword = typeof body?.newPassword === 'string' ? body.newPassword : '';
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    return jsonError(`New password must have at least ${MIN_PASSWORD_LENGTH} characters.`);
+  }
+  if (newPassword.length > 256) return jsonError('New password is too long');
+  const owner = await getOwnerAuth(c.env);
+  if (!owner.email || !owner.passwordHash) {
+    return jsonError('Server is not configured: set OWNER_EMAIL and OWNER_PASSWORD_HASH secrets.', 503);
+  }
+  const passwordOk = await verifyPassword(currentPassword, owner.passwordHash);
+  if (!passwordOk) return jsonError('Current password is incorrect');
+  const passwordHash = await hashPassword(newPassword);
+  // Reject every token issued before now (signs out other devices), then issue a fresh one.
+  const epoch = Date.now();
+  try {
+    await saveOwnerAuth(c.env, { email: owner.email, passwordHash, epoch });
+  } catch {
+    return jsonError('Could not save the new password. Try again.', 500);
+  }
+  const claims = issueSession(c, secret, owner.email, epoch);
+  return c.json({ ok: true, email: owner.email, exp: claims.exp });
 });
 
 app.post('/api/auth/logout', async (c) => {

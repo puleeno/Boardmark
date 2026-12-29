@@ -62,7 +62,7 @@ Chế độ phát triển giao diện nhanh: chạy `npm run dev:api` (cổng 87
 
 Cần đăng nhập Wrangler trước: `wrangler login`.
 
-1. Tạo KV namespace và lấy `id`:
+1. KV namespace `BOARDMARK_KV` (id đã điền sẵn trong `wrangler.toml` và `worker/wrangler.toml`). Nếu tạo mới:
 
    ```bash
    wrangler kv namespace create BOARDMARK_KV
@@ -70,7 +70,7 @@ Cần đăng nhập Wrangler trước: `wrangler login`.
 
    Dán `id` vào `wrangler.toml` (và `worker/wrangler.toml` nếu dùng Worker độc lập), thay `REPLACE_WITH_KV_NAMESPACE_ID`.
 
-2. Tạo R2 bucket:
+2. R2 bucket `boardmark-files` (đã tạo trên tài khoản production). Nếu tạo mới:
 
    ```bash
    wrangler r2 bucket create boardmark-files
@@ -106,9 +106,16 @@ Cần đăng nhập Wrangler trước: `wrangler login`.
 
    `BOARDMARK_SECRET_SALT` phải **giống hệt** desktop để giải mã được mật khẩu tài khoản cũ.
 
+### Đổi email / mật khẩu đăng nhập
+
+- Trong ứng dụng: bấm vào tên người dùng ở góc phải (trên mobile: menu → **Cài đặt tài khoản**) → mục **Account settings**.
+- **Đổi email**: nhập email mới và mật khẩu hiện tại → `POST /api/auth/change-email`. Phiên được cấp lại cho email mới; token cũ (email cũ) hết hiệu lực.
+- **Đổi mật khẩu**: nhập mật khẩu hiện tại, mật khẩu mới (ít nhất 8 ký tự) và xác nhận → `POST /api/auth/change-password`. Mật khẩu băm lại bằng PBKDF2-SHA256; mọi token cấp trước đó bị từ chối (đăng xuất các thiết bị khác), phiên hiện tại được cấp lại.
+- Giá trị mới lưu trong Cloudflare KV (khóa `auth:owner:v1`), **ưu tiên hơn** secret `OWNER_EMAIL` / `OWNER_PASSWORD_HASH`. Nếu xóa khóa này trong KV, ứng dụng quay về dùng secret ban đầu. Mật khẩu gốc không bao giờ được lưu.
+
 ### Đăng nhập PASETO (v4.public)
 
-- `POST /api/auth/login` nhận `{ email, password }`, so email không phân biệt hoa thường và kiểm mật khẩu bằng PBKDF2-SHA256 (210.000 vòng, salt ngẫu nhiên 16 byte; lưu dạng `pbkdf2-sha256$<iterations>$<salt>$<hash>`).
+- `POST /api/auth/login` nhận `{ email, password }`, so email không phân biệt hoa thường và kiểm mật khẩu bằng PBKDF2-SHA256 (100.000 vòng — giới hạn tối đa của Cloudflare Workers, salt ngẫu nhiên 16 byte; lưu dạng `pbkdf2-sha256$<iterations>$<salt>$<hash>`).
 - Thành công: ký PASETO v4.public (Ed25519, claims `iss=boardmark`, `sub=<email>`, `iat`, `exp`, `jti` theo RFC 3339, hạn 30 ngày) và đặt cookie `bm_session` (`HttpOnly`, `SameSite=Lax`, `Secure` trên HTTPS, `Path=/`, `Max-Age=30 ngày`).
 - Các API cần đăng nhập kiểm chữ ký PASETO mỗi request, không tra KV (stateless). Token sai/hết hạn/sai `iss` trả 401; client tự quay về màn hình đăng nhập.
 - `POST /api/auth/logout` xóa cookie. Muốn thu hồi **tất cả** token ngay lập tức: tạo `PASETO_SECRET_KEY` mới (`node scripts/auth-setup.mjs --key`) và cập nhật secret.

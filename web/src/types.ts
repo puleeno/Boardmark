@@ -278,5 +278,6 @@ export type Modal =
   | { type: 'contactForm'; id?: string }
   | { type: 'accountForm'; id?: string }
   | { type: 'accountTypes' }
+  | { type: 'accountSettings' }
   | { type: 'accountTypeForm'; id?: string }
   | { type: 'lightbox'; target: AttachmentTarget; attachments: Attachment[]; index: number };

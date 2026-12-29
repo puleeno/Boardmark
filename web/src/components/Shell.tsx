@@ -8,6 +8,7 @@ import {
   Menu,
   Moon,
   Search,
+  Settings,
   StickyNote,
   Sun,
   Users,
@@ -28,7 +29,8 @@ const NAV: { id: Section; label: string; Icon: typeof LayoutGrid }[] = [
 ];
 
 export function Header() {
-  const { data, lang, ui, patchUi, openModal, mutate, logout, currentUserName } = useApp();
+  const { data, lang, ui, patchUi, openModal, mutate, logout, currentUserName, sessionEmail } =
+    useApp();
   const [menuOpen, setMenuOpen] = useState(false);
 
   function toggleTheme() {
@@ -85,10 +87,14 @@ export function Header() {
         <span className="kbd">⌘K</span>
       </button>
 
-      <div className="user-chip desktop-only" title={currentUserName()}>
+      <button
+        className="user-chip desktop-only"
+        title={tr(lang, 'Account settings')}
+        onClick={() => openModal({ type: 'accountSettings' })}
+      >
         <Avatar name={currentUserName()} size={28} />
         <span className="user-chip-name">{currentUserName()}</span>
-      </div>
+      </button>
 
       <button
         className="nav-pill icon-only desktop-only"
@@ -133,9 +139,19 @@ export function Header() {
             <Avatar name={currentUserName()} size={32} />
             <div>
               <div className="strong">{currentUserName()}</div>
-              <div className="muted tiny">{data.user?.email}</div>
+              <div className="muted tiny">{sessionEmail || data.user?.email}</div>
             </div>
           </div>
+          <button
+            className="menu-row"
+            onClick={() => {
+              setMenuOpen(false);
+              openModal({ type: 'accountSettings' });
+            }}
+          >
+            <Settings size={15} />
+            <span>{tr(lang, 'Account settings')}</span>
+          </button>
           <button className="menu-row" onClick={toggleTheme}>
             {data.dark_mode ? <Sun size={15} /> : <Moon size={15} />}
             <span>{data.dark_mode ? 'Light mode' : 'Dark mode'}</span>

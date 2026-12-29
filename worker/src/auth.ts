@@ -3,7 +3,10 @@
 // Uses WebCrypto PBKDF2 so it runs in Cloudflare Workers and in Node (scripts/auth-setup.mjs).
 import { b64urlDecode, b64urlEncode } from './paseto';
 
-export const PBKDF2_ITERATIONS = 210_000;
+// Cloudflare Workers rejects PBKDF2 with more than 100,000 iterations in production
+// ("Pbkdf2 failed: iteration counts above 100000 are not supported").
+export const PBKDF2_ITERATIONS = 100_000;
+const WORKERS_MAX_PBKDF2_ITERATIONS = 100_000;
 const encoder = new TextEncoder();
 
 async function derivePassword(password: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
@@ -39,7 +42,12 @@ export async function verifyPassword(password: string, stored: string): Promise<
     const parts = (stored || '').trim().split('$');
     if (parts.length !== 4 || parts[0] !== 'pbkdf2-sha256') return false;
     const iterations = Number(parts[1]);
-    if (!Number.isInteger(iterations) || iterations < 1000 || iterations > 5_000_000) return false;
+    if (
+      !Number.isInteger(iterations) ||
+      iterations < 1000 ||
+      iterations > WORKERS_MAX_PBKDF2_ITERATIONS
+    )
+      return false;
     const salt = b64urlDecode(parts[2]);
     const expected = b64urlDecode(parts[3]);
     if (expected.length !== 32) return false;

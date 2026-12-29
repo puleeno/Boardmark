@@ -10,3 +10,4 @@ dist
 node_modules
 .wrangler
 web/dist
+wrangler.toml

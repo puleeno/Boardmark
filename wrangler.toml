@@ -1,0 +1,32 @@
+# Cloudflare Pages configuration for Boardmark PWA.
+#
+#   npm run build
+#   wrangler pages deploy
+#
+# Pages Functions live in ./functions and run on Cloudflare Workers.
+# Required secrets (set with `wrangler pages secret put <NAME>`):
+#   TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, BOARDMARK_SECRET_SALT,
+#   BOARDMARK_CATBOX_USERHASH, APP_PASSWORD
+#
+# Create the KV namespace and R2 bucket once (see README-PWA.md):
+#   wrangler kv namespace create BOARDMARK_KV
+#   wrangler r2 bucket create boardmark-files
+
+name = "boardmark"
+pages_build_output_dir = "web/dist"
+compatibility_date = "2026-12-29"
+compatibility_flags = ["nodejs_compat"]
+
+[[kv_namespaces]]
+binding = "KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "boardmark-files"
+
+# Cloudflare AI Search (keyword + hybrid search index).
+# Uncomment after the AI Search namespace is available on your account:
+#   [[ai_search_namespaces]]
+#   binding = "AI_SEARCH"
+#   namespace = "default"

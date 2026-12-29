@@ -27,6 +27,15 @@ use crate::storage::{self, UserProfile, WorkspaceData};
 use crate::theme;
 use crate::views;
 
+use std::fs::OpenOptions;
+use std::io::Write;
+fn log_drag(msg: &str) {
+    let path = "C:\\Users\\Administrator\\AppData\\Local\\Temp\\bm_drag.log";
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{} {}", chrono::Local::now().format("%H:%M:%S%.3f"), msg);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ActiveModal {
     None,
@@ -1168,6 +1177,12 @@ impl BoardmarkApp {
     }
 
     fn reorder_list(&mut self, list_id: &str, insert_idx: usize) {
+        log_drag(&format!(
+            "reorder_list start id={} insert={} before={:?}",
+            list_id,
+            insert_idx,
+            self.ordered_list_ids()
+        ));
         let mut ordered = self.ordered_list_ids();
         let Some(pos) = ordered.iter().position(|id| id == list_id) else {
             return;
@@ -1187,6 +1202,10 @@ impl BoardmarkApp {
     }
 
     fn commit_list_drag(&mut self) {
+        log_drag(&format!(
+            "commit_list_drag dragged={:?} moved={} insert={:?} list_hover={:?}",
+            self.drag_list_id, self.drag_list_moved, self.drag_list_insert, self.list_hover
+        ));
         let Some(dragged_id) = self.drag_list_id.take() else {
             return;
         };
@@ -2266,8 +2285,43 @@ impl BoardmarkApp {
                         }
                     }
                 }
+                if self.drag_list_id.is_some() {
+                    let ordered = self.ordered_list_ids();
+                    let dragged_id = self.drag_list_id.clone().unwrap();
+                    if let Some(dragged_pos) = ordered.iter().position(|id| *id == dragged_id) {
+                        let press_x = self
+                            .drag_list_press_pos
+                            .map(|p| p.x)
+                            .unwrap_or(point.x);
+                        let others: Vec<String> = ordered
+                            .iter()
+                            .filter(|id| **id != dragged_id)
+                            .cloned()
+                            .collect();
+                        let center_offset = 130.0;
+                        let step = 332.0;
+                        let mut insert = 0usize;
+                        for (k, id) in others.iter().enumerate() {
+                            let full_idx = ordered.iter().position(|x| x == id).unwrap();
+                            let center =
+                                press_x + center_offset + (full_idx as f32 - dragged_pos as f32) * step;
+                            if point.x > center {
+                                insert = k + 1;
+                            }
+                        }
+                        self.drag_list_insert = Some(insert);
+                    }
+                    log_drag(&format!(
+                        "DragCursorMove point=({:.1},{:.1}) dragged={:?} moved={} press_pos={:?} insert={:?}",
+                        point.x, point.y, self.drag_list_id, self.drag_list_moved, self.drag_list_press_pos, self.drag_list_insert
+                    ));
+                }
             }
             Message::ListPress(list_id) => {
+                log_drag(&format!(
+                    "ListPress id={} drag_list_id={:?} drag_cursor={:?} press_pos={:?}",
+                    list_id, self.drag_list_id, self.drag_cursor, self.drag_list_press_pos
+                ));
                 if self.drag_list_id.is_some() {
                     return Task::none();
                 }
@@ -2284,6 +2338,10 @@ impl BoardmarkApp {
                 self.drag_list_insert = None;
             }
             Message::ListColumnMove(list_id, local_x) => {
+                log_drag(&format!(
+                    "ListColumnMove target={} local_x={:.1} dragged={:?} moved={} insert={:?}",
+                    list_id, local_x, self.drag_list_id, self.drag_list_moved, self.drag_list_insert
+                ));
                 let Some(dragged_id) = self.drag_list_id.clone() else {
                     return Task::none();
                 };
@@ -2337,6 +2395,7 @@ impl BoardmarkApp {
             }
             Message::ColumnRelease(_list_id) => {
                 if self.drag_list_id.is_some() {
+                    log_drag("ColumnRelease list branch");
                     self.commit_list_drag();
                     return Task::none();
                 }
@@ -2370,6 +2429,7 @@ impl BoardmarkApp {
             }
             Message::GlobalMouseUp => {
                 if self.drag_list_id.is_some() {
+                    log_drag("GlobalMouseUp list branch");
                     self.commit_list_drag();
                     return Task::none();
                 }

@@ -1,9 +1,5 @@
 use iced::Font;
 
-pub fn contains_emoji(text: &str) -> bool {
-    text.chars().any(is_emoji)
-}
-
 pub fn is_emoji(c: char) -> bool {
     match c as u32 {
         0x1F600..=0x1F64F

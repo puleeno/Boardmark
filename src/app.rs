@@ -374,6 +374,12 @@ pub struct BoardmarkApp {
     drag_press_pos: Option<Point>,
     drag_insert: Option<(String, bool)>,
     last_drag_end: Option<std::time::Instant>,
+    // Drag & drop list reorder
+    pub drag_list_id: Option<String>,
+    pub drag_list_moved: bool,
+    pub list_hover: Option<(String, f32)>,
+    drag_list_insert: Option<usize>,
+    drag_list_press_pos: Option<Point>,
     last_titlebar_press: Option<std::time::Instant>,
     pub window_state: storage::WindowState,
 
@@ -581,6 +587,8 @@ pub enum Message {
     ColumnRelease(String),
     ListDragEnter(String),
     ListDragExit,
+    ListPress(String),
+    ListColumnMove(String, f32),
     GlobalMouseUp,
 
     // Calendar
@@ -748,6 +756,11 @@ impl BoardmarkApp {
             drag_cursor: None,
             drag_press_pos: None,
             drag_insert: None,
+            drag_list_id: None,
+            drag_list_moved: false,
+            list_hover: None,
+            drag_list_insert: None,
+            drag_list_press_pos: None,
             last_drag_end: None,
             last_titlebar_press: None,
             window_state: storage::load_window_state(),
@@ -1141,6 +1154,51 @@ impl BoardmarkApp {
             }
         }
         self.save();
+    }
+
+    fn ordered_list_ids(&self) -> Vec<String> {
+        let mut lists: Vec<_> = self
+            .data
+            .lists
+            .iter()
+            .filter(|l| l.board_id == self.active_board_id && !l.archived)
+            .collect();
+        lists.sort_by_key(|l| l.position);
+        lists.into_iter().map(|l| l.id.clone()).collect()
+    }
+
+    fn reorder_list(&mut self, list_id: &str, insert_idx: usize) {
+        let mut ordered = self.ordered_list_ids();
+        let Some(pos) = ordered.iter().position(|id| id == list_id) else {
+            return;
+        };
+        ordered.remove(pos);
+        let insert_idx = insert_idx.min(ordered.len());
+        ordered.insert(insert_idx, list_id.to_string());
+
+        let now = Utc::now().timestamp();
+        for (i, id) in ordered.iter().enumerate() {
+            if let Some(list) = self.data.lists.iter_mut().find(|l| &l.id == id) {
+                list.position = (i as i64 + 1) * 1000;
+                list.updated_at = now;
+            }
+        }
+        self.save();
+    }
+
+    fn commit_list_drag(&mut self) {
+        let Some(dragged_id) = self.drag_list_id.take() else {
+            return;
+        };
+        let insert = self.drag_list_insert.take();
+        self.list_hover = None;
+        if self.drag_list_moved {
+            if let Some(insert) = insert {
+                self.reorder_list(&dragged_id, insert);
+            }
+        }
+        self.drag_list_moved = false;
+        self.drag_list_press_pos = None;
     }
 
     fn main_board_id(&self) -> String {
@@ -2201,6 +2259,57 @@ impl BoardmarkApp {
                 {
                     self.drag_moved = true;
                 }
+                if self.drag_list_id.is_some() && !self.drag_list_moved {
+                    if let Some(pp) = self.drag_list_press_pos {
+                        if (point.x - pp.x).hypot(point.y - pp.y) > 8.0 {
+                            self.drag_list_moved = true;
+                        }
+                    }
+                }
+            }
+            Message::ListPress(list_id) => {
+                if self.drag_list_id.is_some() {
+                    return Task::none();
+                }
+                // Starting a list drag cancels any active card drag.
+                self.drag_card_id = None;
+                self.drag_active = false;
+                self.drag_moved = false;
+                self.drag_insert = None;
+                self.drag_hover_list = None;
+                self.drag_list_id = Some(list_id);
+                self.drag_list_moved = false;
+                self.drag_list_press_pos = self.drag_cursor;
+                self.list_hover = None;
+                self.drag_list_insert = None;
+            }
+            Message::ListColumnMove(list_id, local_x) => {
+                let Some(dragged_id) = self.drag_list_id.clone() else {
+                    return Task::none();
+                };
+                let ordered = self.ordered_list_ids();
+                let dragged_pos = match ordered.iter().position(|id| id == &dragged_id) {
+                    Some(p) => p,
+                    None => return Task::none(),
+                };
+                let others: Vec<String> = ordered
+                    .iter()
+                    .filter(|id| *id != &dragged_id)
+                    .cloned()
+                    .collect();
+                let Some(hover_idx) = others.iter().position(|id| id == &list_id) else {
+                    return Task::none();
+                };
+                let insert = if list_id == dragged_id {
+                    // Hovering the dragged column itself: no-op.
+                    dragged_pos
+                } else if local_x < 158.0 {
+                    hover_idx
+                } else {
+                    hover_idx + 1
+                };
+                self.list_hover = Some((list_id, local_x));
+                self.drag_list_insert = Some(insert);
             }
             Message::CardHoverEnter(card_id) => {
                 self.hovered_card_id = Some(card_id);
@@ -2227,6 +2336,10 @@ impl BoardmarkApp {
                 }
             }
             Message::ColumnRelease(_list_id) => {
+                if self.drag_list_id.is_some() {
+                    self.commit_list_drag();
+                    return Task::none();
+                }
                 // Released over column background (not a card).
                 if let Some(dragged_id) = self.drag_card_id.take() {
                     if self.drag_moved {
@@ -2250,8 +2363,16 @@ impl BoardmarkApp {
                 if self.drag_active {
                     self.drag_hover_list = None;
                 }
+                if self.drag_list_id.is_some() {
+                    self.list_hover = None;
+                    self.drag_list_insert = None;
+                }
             }
             Message::GlobalMouseUp => {
+                if self.drag_list_id.is_some() {
+                    self.commit_list_drag();
+                    return Task::none();
+                }
                 // Release outside any column/card: commit or cancel the drag.
                 if self.drag_card_id.is_some() {
                     let dragged_id = self.drag_card_id.take().unwrap();

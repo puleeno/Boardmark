@@ -20,7 +20,20 @@ pub enum FormatKind {
 }
 
 pub fn parse_items(source: &str) -> Vec<markdown::Item> {
-    markdown::parse(source).collect()
+    // Keep single line breaks visible in preview (CommonMark treats them as spaces).
+    let mut out = String::with_capacity(source.len() + 16);
+    let lines: Vec<&str> = source.split('\n').collect();
+    for (i, line) in lines.iter().enumerate() {
+        out.push_str(line);
+        if i + 1 < lines.len() {
+            let next = lines[i + 1];
+            if !line.trim().is_empty() && !next.trim().is_empty() {
+                out.push_str("  ");
+            }
+            out.push('\n');
+        }
+    }
+    markdown::parse(&out).collect()
 }
 
 pub fn apply_format(content: &Content, kind: FormatKind) -> String {

@@ -594,7 +594,7 @@ export function MarkdownEditor({
     if (editing && taRef.current) taRef.current.focus();
   }, [editing]);
 
-  const html = DOMPurify.sanitize(marked.parse(value || '') as string);
+  const html = DOMPurify.sanitize(marked.parse(value || '', { breaks: true }) as string);
 
   if (!editing) {
     return (

@@ -31,7 +31,7 @@ import {
   uid,
 } from '../../utils';
 import { api } from '../../api';
-import { AttachmentSection, ColorSwatches, Field, ModalShell } from '../ui';
+import { AttachmentSection, ColorSwatches, Field, MarkdownEditor, ModalShell } from '../ui';
 import type { BoardLabel, BoardCard, CardPriority } from '../../types';
 
 // ---------------- Card detail ----------------
@@ -407,11 +407,10 @@ export function CardDetailModal({ cardId }: { cardId: string }) {
             />
           </Field>
           <Field label={tr(lang, 'Description')}>
-            <input
-              className="input"
-              placeholder={tr(lang, 'Add a detailed description...')}
+            <MarkdownEditor
               value={desc}
-              onChange={(e) => setDesc(e.target.value)}
+              onChange={setDesc}
+              placeholder={tr(lang, 'Add a detailed description...')}
             />
           </Field>
           <div className="two-col">
@@ -642,11 +641,10 @@ export function BoardSettingsModal() {
         />
       </Field>
       <Field label={tr(lang, 'Board description')}>
-        <input
-          className="input"
-          placeholder={tr(lang, 'Board description...')}
+        <MarkdownEditor
           value={desc}
-          onChange={(e) => setDesc(e.target.value)}
+          onChange={setDesc}
+          placeholder={tr(lang, 'Board description...')}
         />
       </Field>
       <div className="field">
@@ -964,11 +962,10 @@ export function ProjectFormModal({ id }: { id?: string }) {
         />
       </Field>
       <Field label={tr(lang, 'Description')}>
-        <input
-          className="input"
-          placeholder={tr(lang, 'Project description...')}
+        <MarkdownEditor
           value={desc}
-          onChange={(e) => setDesc(e.target.value)}
+          onChange={setDesc}
+          placeholder={tr(lang, 'Project description...')}
         />
       </Field>
       <Field label={tr(lang, 'Tags')}>

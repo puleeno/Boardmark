@@ -638,6 +638,8 @@ pub enum Message {
     OpenAttachmentViewer(AttachmentTarget, Vec<Attachment>, usize),
     /// Xóa attachment đang xem trong lightbox.
     DeleteViewerAttachment,
+    /// No-op: chặn click trên vùng modal card không xuyên xuống backdrop.
+    ModalInteract,
     AttachmentViewerPrev,
     AttachmentViewerNext,
     CloseAttachmentViewer,
@@ -2937,7 +2939,7 @@ impl BoardmarkApp {
                 }
             }
             Message::CloseAttachmentViewer => self.lightbox = None,
-            Message::AttachmentViewerInteract => {}
+            Message::AttachmentViewerInteract | Message::ModalInteract => {}
         }
         let mut tasks = Vec::new();
 

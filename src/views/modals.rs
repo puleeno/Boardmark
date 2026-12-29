@@ -1,4 +1,6 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use iced::widget::{
+    button, column, container, mouse_area, row, scrollable, stack, text, text_input,
+};
 use iced::{Alignment, Color, Element, Length};
 
 use crate::app::{
@@ -78,17 +80,40 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         _ => Length::Fixed(660.0),
     };
 
-    container(
+    // Backdrop là mouse_area để chặn mọi click/hover xuyên xuống board bên
+    // dưới — trước đây container thường không capture event nên card vẫn
+    // nhận click như thể nằm trên modal. Click vào vùng tối = đóng modal.
+    let backdrop = mouse_area(
+        container(text(" "))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(theme::modal_backdrop),
+    )
+    .on_press(Message::CloseModal);
+
+    // Lớp card tự chặn click trên phần đệm của nó để không đóng modal nhầm.
+    let card = mouse_area(
         container(modal_body)
             .width(width)
             .max_height(700.0)
             .style(theme::modal_card),
     )
+    .on_press(Message::ModalInteract);
+
+    container(
+        stack![
+            backdrop,
+            container(card)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center),
+        ]
+        .width(Length::Fill)
+        .height(Length::Fill),
+    )
     .width(Length::Fill)
     .height(Length::Fill)
-    .align_x(Alignment::Center)
-    .align_y(Alignment::Center)
-    .style(theme::modal_backdrop)
     .into()
 }
 

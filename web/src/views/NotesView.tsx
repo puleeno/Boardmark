@@ -18,7 +18,7 @@ import { AttachmentSection } from '../components/ui';
 import type { Note } from '../types';
 
 export function NotesView() {
-  const { data, lang, ui, patchUi, openModal, mutate, currentUid, deleteAttachment } = useApp();
+  const { data, lang, ui, patchUi, openModal, mutate, currentUid } = useApp();
   const [checklistText, setChecklistText] = useState('');
 
   const q = ui.noteSearch.trim();
@@ -299,7 +299,6 @@ export function NotesView() {
             />
           </div>
         )}
-        <div className="sr-only">{deleteAttachment ? '' : ''}</div>
       </section>
     </div>
   );

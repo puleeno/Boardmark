@@ -81,10 +81,8 @@ interface AppContextValue {
   closeModal: () => void;
   mutate: (fn: (d: WorkspaceData) => void) => void;
   syncNow: () => Promise<void>;
-  login: (password: string) => Promise<string | null>;
+  login: (email: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
-  signInLocal: (name: string, email: string) => void;
-  signOutProfile: () => void;
   toast: ToastMessage | null;
   showToast: (text: string, kind?: 'info' | 'danger') => void;
   copyText: (text: string) => Promise<void>;
@@ -225,6 +223,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const forceLogout = useCallback(() => {
+    try {
+      localStorage.removeItem(AUTHED_KEY);
+    } catch {
+      // ignore
+    }
+    authRef.current = 'login';
+    setAuthState('login');
+  }, []);
+
   const flushSave = useCallback(
     async (snapshot: WorkspaceData) => {
       if (authRef.current !== 'ready') return;
@@ -255,6 +263,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             syncStatus: syncedStatus(res.report.changed, res.report.deleted),
           }));
         } catch (e) {
+          if (e instanceof ApiError && e.status === 401) {
+            forceLogout();
+            break;
+          }
           const msg = e instanceof ApiError ? e.message : String(e);
           setUi((prev) => ({
             ...prev,
@@ -268,7 +280,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       savingRef.current = false;
     },
-    [syncedStatus]
+    [syncedStatus, forceLogout]
   );
 
   const scheduleSave = useCallback(
@@ -390,6 +402,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : { kind: 'info', text: tr(lang, 'Synced with Turso') };
         setUi((prev) => ({ ...prev, syncing: false, online: true, syncStatus: status }));
       } catch (e) {
+        if (e instanceof ApiError && e.status === 401) {
+          forceLogout();
+          return;
+        }
         const msg = e instanceof ApiError ? e.message : String(e);
         const offline = e instanceof ApiError && e.status === 0;
         const fallback = cached ?? applyPrefs(seededWorkspace());
@@ -407,7 +423,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }));
       }
     },
-    [applyPrefs, persistLocal, setData, syncedStatus]
+    [applyPrefs, persistLocal, setData, syncedStatus, forceLogout]
   );
 
   const syncNow = useCallback(async () => {
@@ -446,6 +462,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }));
       }
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        forceLogout();
+        return;
+      }
       const msg = e instanceof ApiError ? e.message : String(e);
       setUi((prev) => ({
         ...prev,
@@ -459,7 +479,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       syncingRef.current = false;
     }
-  }, [applyPrefs, persistLocal, setData, syncedStatus]);
+  }, [applyPrefs, persistLocal, setData, syncedStatus, forceLogout]);
 
   // Initial boot: check session, then load/sync workspace.
   useEffect(() => {
@@ -521,11 +541,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     const onOffline = () => setUi((prev) => ({ ...prev, online: false }));
     const onVisibility = () => {
-      if (document.hidden && dataRef.current) {
-        if (saveTimerRef.current !== null) {
-          window.clearTimeout(saveTimerRef.current);
-          saveTimerRef.current = null;
-        }
+      // Only flush when there are unsaved edits waiting for the debounce timer.
+      if (document.hidden && dataRef.current && saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
         void flushSave(dataRef.current);
       }
     };
@@ -566,9 +585,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [authState]);
 
   const login = useCallback(
-    async (password: string): Promise<string | null> => {
+    async (email: string, password: string): Promise<string | null> => {
       try {
-        await api.login(password);
+        await api.login(email, password);
         setAuthState('loading');
         try {
           localStorage.setItem(AUTHED_KEY, '1');
@@ -592,33 +611,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    try {
-      localStorage.removeItem(AUTHED_KEY);
-    } catch {
-      // ignore
-    }
-    authRef.current = 'login';
-    setAuthState('login');
-  }, []);
-
-  const signInLocal = useCallback(
-    (name: string, email: string) => {
-      mutate((d) => {
-        d.user = {
-          uid: 'local_user',
-          display_name: name.trim() || 'Puleeno',
-          email: email.trim() || 'local@boardmark.app',
-        };
-      });
-    },
-    [mutate]
-  );
-
-  const signOutProfile = useCallback(() => {
-    mutate((d) => {
-      d.user = null;
-    });
-  }, [mutate]);
+    forceLogout();
+  }, [forceLogout]);
 
   const copyText = useCallback(
     async (text: string) => {
@@ -734,8 +728,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       syncNow,
       login,
       logout,
-      signInLocal,
-      signOutProfile,
       toast,
       showToast,
       copyText,
@@ -760,8 +752,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     syncNow,
     login,
     logout,
-    signInLocal,
-    signOutProfile,
     toast,
     showToast,
     copyText,

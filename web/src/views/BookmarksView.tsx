@@ -24,7 +24,7 @@ const SCOPES: { id: BookmarkScope['kind']; label: string }[] = [
 ];
 
 function scopeEq(a: BookmarkScope, kind: BookmarkScope['kind'], id = ''): boolean {
-  return a.kind === kind && (kind !== 'collection' || a.id === id);
+  return a.kind === kind && (kind !== 'collection' || (a.kind === 'collection' && a.id === id));
 }
 
 export function BookmarksView() {

@@ -4,7 +4,6 @@ import {
   FolderOpen,
   KeyRound,
   LayoutGrid,
-  Lock,
   LogOut,
   Menu,
   Moon,
@@ -29,8 +28,7 @@ const NAV: { id: Section; label: string; Icon: typeof LayoutGrid }[] = [
 ];
 
 export function Header() {
-  const { data, lang, ui, patchUi, openModal, mutate, signOutProfile, logout, currentUserName } =
-    useApp();
+  const { data, lang, ui, patchUi, openModal, mutate, logout, currentUserName } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
 
   function toggleTheme() {
@@ -108,7 +106,7 @@ export function Header() {
       </button>
       <button
         className="nav-pill icon-only desktop-only"
-        onClick={() => signOutProfile()}
+        onClick={() => void logout()}
         title={tr(lang, 'Sign out')}
       >
         <LogOut size={15} />
@@ -150,21 +148,11 @@ export function Header() {
             className="menu-row"
             onClick={() => {
               setMenuOpen(false);
-              signOutProfile();
+              void logout();
             }}
           >
             <LogOut size={15} />
             <span>{tr(lang, 'Sign out')}</span>
-          </button>
-          <button
-            className="menu-row"
-            onClick={() => {
-              setMenuOpen(false);
-              void logout();
-            }}
-          >
-            <Lock size={15} />
-            <span>Lock workspace</span>
           </button>
         </div>
       )}

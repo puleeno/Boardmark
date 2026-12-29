@@ -136,8 +136,7 @@ function backgroundUrl(value: string): string | null {
 }
 
 export function KanbanView() {
-  const { data, lang, ui, patchUi, openModal, mutate, currentUid, currentUserName, search, showToast } =
-    useApp();
+  const { data, lang, ui, patchUi, openModal, mutate, currentUid, currentUserName } = useApp();
   const board = activeBoard(data);
   const boardId = board?.id ?? '';
   const [newListTitle, setNewListTitle] = useState('');
@@ -588,8 +587,6 @@ export function KanbanView() {
           <CardVisual card={draggedCard} data={data} ghost />
         </div>
       )}
-      {showToast && null}
-      {search && null}
     </div>
   );
 }

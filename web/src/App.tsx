@@ -1,13 +1,7 @@
 import { useEffect } from 'react';
 import { AppProvider, useApp } from './store';
 import { BottomNav, Header, StatusBar } from './components/Shell';
-import {
-  Lightbox,
-  LoadingScreen,
-  LoginScreen,
-  ProfileGate,
-  Toast,
-} from './components/ui';
+import { Lightbox, LoadingScreen, LoginScreen, Toast } from './components/ui';
 import { Modals } from './components/Modals';
 import { KanbanView } from './views/KanbanView';
 import { CalendarView } from './views/CalendarView';
@@ -21,7 +15,7 @@ import type { Section } from './types';
 const SECTIONS: Section[] = ['kanban', 'bookmarks', 'notes', 'projects', 'contacts', 'accounts'];
 
 function Workspace() {
-  const { data, ui, patchUi, openModal, closeModal } = useApp();
+  const { ui, patchUi, openModal, closeModal } = useApp();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -79,7 +73,6 @@ function Workspace() {
       {ui.modal && ui.modal.type !== 'lightbox' && <Modals />}
       <Lightbox />
       <Toast />
-      {data.user === null && null}
     </div>
   );
 }
@@ -89,7 +82,6 @@ function Root() {
   if (authState === 'loading') return <LoadingScreen />;
   if (authState === 'login') return <LoginScreen />;
   if (!data) return <LoadingScreen />;
-  if (!data.user) return <ProfileGate />;
   return <Workspace />;
 }
 

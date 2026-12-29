@@ -1,12 +1,15 @@
 # Cloudflare Pages configuration for Boardmark PWA.
 #
+# Production URL: https://boardmark.pages.dev  (Pages project name: boardmark)
+#
 #   npm run build
 #   wrangler pages deploy
 #
 # Pages Functions live in ./functions and run on Cloudflare Workers.
 # Required secrets (set with `wrangler pages secret put <NAME>`):
 #   TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, BOARDMARK_SECRET_SALT,
-#   BOARDMARK_CATBOX_USERHASH, APP_PASSWORD
+#   BOARDMARK_CATBOX_USERHASH, OWNER_EMAIL, OWNER_PASSWORD_HASH, PASETO_SECRET_KEY
+# Login uses PASETO v4.public (Ed25519); PASETO_SECRET_KEY is a base64url 32-byte seed.
 #
 # Create the KV namespace and R2 bucket once (see README-PWA.md):
 #   wrangler kv namespace create BOARDMARK_KV

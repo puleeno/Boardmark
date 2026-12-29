@@ -298,4 +298,11 @@ export const VI: Record<string, string> = {
   "Preview unavailable": "Không xem trước được",
   "Open original": "Mở ảnh gốc",
   "{0} attachments": "{0} tệp đính kèm",
+  "Email": "Email",
+  "Sign in": "Đăng nhập",
+  "Sign out": "Đăng xuất",
+  "Invalid email or password": "Email hoặc mật khẩu không đúng",
+  "Too many failed attempts. Try again in 15 minutes.": "Sai quá nhiều lần. Thử lại sau 15 phút.",
+  "Server is not configured: set OWNER_EMAIL, OWNER_PASSWORD_HASH and PASETO_SECRET_KEY secrets.": "Máy chủ chưa cấu hình: cần đặt secret OWNER_EMAIL, OWNER_PASSWORD_HASH và PASETO_SECRET_KEY.",
+  "Data is stored in Turso and shared with the desktop app. Install from boardmark.pages.dev to your home screen to use it as an app.": "Dữ liệu lưu trên Turso và dùng chung với bản desktop. Mở boardmark.pages.dev rồi chọn Thêm vào MH chính để dùng như ứng dụng.",
 };

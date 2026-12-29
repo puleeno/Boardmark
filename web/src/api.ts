@@ -65,8 +65,13 @@ export interface AiSearchResponse {
 }
 
 export const api = {
-  me: () => request<{ authenticated: boolean }>('/api/auth/me'),
-  login: (password: string) => request<{ ok: boolean }>('/api/auth/login', jsonBody({ password })),
+  me: () =>
+    request<{ authenticated: boolean; email?: string; exp?: string }>('/api/auth/me'),
+  login: (email: string, password: string) =>
+    request<{ ok: boolean; email?: string; exp?: string }>(
+      '/api/auth/login',
+      jsonBody({ email, password })
+    ),
   logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
 
   syncLoad: (local: WorkspaceData | null, baseline: WorkspaceData | null, localMtime: number | null) =>

@@ -1,8 +1,10 @@
 import { Hono } from 'hono';
-import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import { decryptField, encryptField, safeEqual, sha256Hex } from './crypto';
+import { deleteCookie, setCookie } from 'hono/cookie';
+import { decryptField, encryptField } from './crypto';
 import { loadFromTurso, saveToTurso, type WorkspaceData } from './sync';
 import { aiSearch, updateAiIndex } from './ai';
+import { signPaseto, verifyPaseto } from './paseto';
+import { verifyPassword } from './auth';
 
 export interface Env {
   KV: KVNamespace;
@@ -12,8 +14,24 @@ export interface Env {
   TURSO_AUTH_TOKEN?: string;
   BOARDMARK_SECRET_SALT?: string;
   BOARDMARK_CATBOX_USERHASH?: string;
-  APP_PASSWORD?: string;
+  // Real login (PASETO v4.public): owner account + Ed25519 signing key.
+  OWNER_EMAIL?: string;
+  OWNER_PASSWORD_HASH?: string;
+  PASETO_SECRET_KEY?: string;
 }
+
+interface SessionClaims {
+  iss: string;
+  sub: string;
+  // PASETO registered claims use RFC 3339 date-time strings.
+  iat: string;
+  exp: string;
+  jti: string;
+}
+
+const TOKEN_ISSUER = 'boardmark';
+const MAX_LOGIN_FAILURES = 10;
+const LOGIN_FAILURE_TTL = 15 * 60; // seconds
 
 const SESSION_COOKIE = 'bm_session';
 const SESSION_TTL = 60 * 60 * 24 * 30; // 30 days
@@ -43,15 +61,30 @@ function isHttps(url: string): boolean {
   return url.startsWith('https://');
 }
 
-async function getSession(env: Env, request: Request): Promise<string | null> {
+function safeStrEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** Verify the PASETO session cookie. Stateless: no KV lookup. */
+async function getSession(env: Env, request: Request): Promise<SessionClaims | null> {
   const token = getCookieWithHeader(request, SESSION_COOKIE);
   if (!token) return null;
-  try {
-    const val = await env.KV.get(`session:${token}`);
-    return val ? token : null;
-  } catch {
-    return null;
-  }
+  const secret = (env.PASETO_SECRET_KEY || '').trim();
+  if (!secret) return null;
+  const payload = verifyPaseto(secret, token);
+  if (!payload) return null;
+  if (payload.iss !== TOKEN_ISSUER) return null;
+  if (typeof payload.sub !== 'string' || payload.sub.length === 0) return null;
+  if (typeof payload.iat !== 'string' || typeof payload.exp !== 'string') return null;
+  if (typeof payload.jti !== 'string' || payload.jti.length === 0) return null;
+  const iatMs = Date.parse(payload.iat);
+  const expMs = Date.parse(payload.exp);
+  if (!Number.isFinite(iatMs) || !Number.isFinite(expMs)) return null;
+  if (expMs <= Date.now()) return null;
+  return payload as unknown as SessionClaims;
 }
 
 function getCookieWithHeader(request: Request, name: string): string | null {
@@ -89,15 +122,20 @@ app.get('/api/health', (c) =>
 // ---------------- Auth ----------------
 
 app.get('/api/auth/me', async (c) => {
-  const token = await getSession(c.env, c.req.raw);
-  if (!token) return c.json({ authenticated: false }, 401);
-  return c.json({ authenticated: true });
+  const session = await getSession(c.env, c.req.raw);
+  if (!session) return c.json({ authenticated: false }, 401);
+  return c.json({ authenticated: true, email: session.sub, exp: session.exp });
 });
 
 app.post('/api/auth/login', async (c) => {
-  const configured = (c.env.APP_PASSWORD || '').trim();
-  if (!configured) {
-    return jsonError('Server is not configured: set the APP_PASSWORD secret.', 503);
+  const ownerEmail = (c.env.OWNER_EMAIL || '').trim().toLowerCase();
+  const passwordHash = (c.env.OWNER_PASSWORD_HASH || '').trim();
+  const secret = (c.env.PASETO_SECRET_KEY || '').trim();
+  if (!ownerEmail || !passwordHash || !secret) {
+    return jsonError(
+      'Server is not configured: set OWNER_EMAIL, OWNER_PASSWORD_HASH and PASETO_SECRET_KEY secrets.',
+      503
+    );
   }
   let body: any;
   try {
@@ -105,34 +143,72 @@ app.post('/api/auth/login', async (c) => {
   } catch {
     return jsonError('Invalid request body');
   }
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body?.password === 'string' ? body.password : '';
-  const [a, b] = await Promise.all([sha256Hex(password), sha256Hex(configured)]);
-  if (!safeEqual(a, b)) return jsonError('Wrong passcode', 401);
-  const token = randomToken();
-  await c.env.KV.put(`session:${token}`, JSON.stringify({ createdAt: Date.now() }), {
-    expirationTtl: SESSION_TTL,
-  });
-  const secure = isHttps(c.req.url);
+
+  // Best-effort brute-force throttle per client IP (KV, 15 minutes window).
+  const ip = c.req.header('cf-connecting-ip') || 'local';
+  const failKey = `login_fail:${ip}`;
+  try {
+    const fails = Number((await c.env.KV.get(failKey)) || '0');
+    if (fails >= MAX_LOGIN_FAILURES) {
+      return new Response(JSON.stringify({ error: 'Too many failed attempts. Try again in 15 minutes.' }), {
+        status: 429,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'retry-after': String(LOGIN_FAILURE_TTL),
+        },
+      });
+    }
+  } catch {
+    // KV unavailable: skip throttle.
+  }
+
+  // Always run the password derivation so timing does not reveal which field was wrong.
+  const passwordOk = await verifyPassword(password, passwordHash);
+  const emailOk = email.length > 0 && safeStrEqual(email, ownerEmail);
+  if (!passwordOk || !emailOk) {
+    try {
+      const fails = Number((await c.env.KV.get(failKey)) || '0');
+      await c.env.KV.put(failKey, String(fails + 1), { expirationTtl: LOGIN_FAILURE_TTL });
+    } catch {
+      // ignore
+    }
+    return jsonError('Invalid email or password', 401);
+  }
+  try {
+    await c.env.KV.delete(failKey);
+  } catch {
+    // ignore
+  }
+
+  const now = Date.now();
+  const claims: SessionClaims = {
+    iss: TOKEN_ISSUER,
+    sub: ownerEmail,
+    iat: new Date(now).toISOString(),
+    exp: new Date(now + SESSION_TTL * 1000).toISOString(),
+    jti: randomToken(),
+  };
+  const token = signPaseto(secret, claims);
   setCookie(c, SESSION_COOKIE, token, {
     path: '/',
     httpOnly: true,
     sameSite: 'Lax',
-    secure,
+    secure: isHttps(c.req.url),
     maxAge: SESSION_TTL,
   });
-  return c.json({ ok: true });
+  return c.json({ ok: true, email: ownerEmail, exp: claims.exp });
 });
 
 app.post('/api/auth/logout', async (c) => {
-  const token = getCookieWithHeader(c.req.raw, SESSION_COOKIE);
-  if (token) {
-    try {
-      await c.env.KV.delete(`session:${token}`);
-    } catch {
-      // ignore
-    }
-  }
-  deleteCookie(c, SESSION_COOKIE, { path: '/' });
+  // Stateless PASETO: clear the cookie. To revoke all tokens at once, rotate PASETO_SECRET_KEY.
+  deleteCookie(c, SESSION_COOKIE, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: isHttps(c.req.url),
+  });
   return c.json({ ok: true });
 });
 
@@ -242,8 +318,9 @@ app.post('/api/attachments/catbox', async (c) => {
   } catch {
     return jsonError('Invalid multipart form');
   }
-  const file = form.get('file');
-  if (!(file instanceof File)) return jsonError('Missing file');
+  const entry = form.get('file');
+  if (!entry || typeof entry === 'string') return jsonError('Missing file');
+  const file = entry as File;
   if (file.size === 0) return jsonError('File is empty');
   if (file.size > MAX_CATBOX_BYTES) return jsonError('File is larger than 50 MB');
   const ownerId = String(form.get('owner_id') || 'local_user');
@@ -292,8 +369,9 @@ app.post('/api/files', async (c) => {
   } catch {
     return jsonError('Invalid multipart form');
   }
-  const file = form.get('file');
-  if (!(file instanceof File)) return jsonError('Missing file');
+  const entry = form.get('file');
+  if (!entry || typeof entry === 'string') return jsonError('Missing file');
+  const file = entry as File;
   if (file.size === 0) return jsonError('File is empty');
   if (file.size > MAX_R2_BYTES) return jsonError('File is larger than 25 MB');
   const ownerId = String(form.get('owner_id') || 'local_user');

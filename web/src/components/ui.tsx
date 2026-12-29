@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../store';
-import { tr } from '../i18n';
+import { langFromCode, tr } from '../i18n';
 import {
   formatSize,
   getInitials,
@@ -451,85 +451,34 @@ export function Toast() {
 
 export function LoginScreen() {
   const { login } = useApp();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  let lang: 'en' | 'vi' = 'en';
+  try {
+    lang = langFromCode(localStorage.getItem('bm_pref_lang') ?? undefined);
+  } catch {
+    // localStorage unavailable
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
     setError(null);
-    const err = await login(password);
+    const err = await login(email, password);
     setBusy(false);
     if (err) setError(err);
   }
 
-  return (
-    <div className="auth-screen">
-      <div className="auth-hero">
-        <img src="/assets/images/login_workspace_hero_1798332411619.jpg" alt="" />
-        <div className="auth-hero-dim" />
-        <div className="auth-hero-content">
-          <div className="brand-block">
-            <span className="brand-logo">
-              <img src="/icons/icon-192.png" alt="" />
-            </span>
-            <div>
-              <div className="brand-name light">Boardmark</div>
-              <div className="brand-sub light">Workspaces that flow</div>
-            </div>
-          </div>
-          <div className="auth-hero-copy">
-            <h1>
-              Kanban, Bookmarks,
-              <br />
-              <span>Notes &amp; Calendar.</span>
-            </h1>
-            <p>
-              Kanban, bookmarks, notes &amp; calendar — all in one beautiful, fast native
-              workspace.
-            </p>
-          </div>
-        </div>
-      </div>
-      <div className="auth-form-panel">
-        <form className="auth-form" onSubmit={submit}>
-          <h2>Welcome back</h2>
-          <p className="muted">Enter the workspace passcode to continue.</p>
-          <label className="field">
-            <span className="field-label">Workspace passcode</span>
-            <input
-              className="input"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Passcode"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoFocus
-            />
-          </label>
-          {error && <div className="form-error">{error}</div>}
-          <button className="btn btn-primary btn-block" disabled={busy || !password}>
-            {busy ? <Loader2 size={16} className="spin" /> : null}
-            Enter workspace
-          </button>
-          <p className="muted tiny">
-            Data is stored in Turso and shared with the desktop app. Install this page to your
-            home screen to use it as an app.
-          </p>
-        </form>
-      </div>
-    </div>
-  );
-}
+  const errorText =
+    error === 'Invalid email or password' ||
+    error === 'Too many failed attempts. Try again in 15 minutes.' ||
+    error === 'Server is not configured: set OWNER_EMAIL, OWNER_PASSWORD_HASH and PASETO_SECRET_KEY secrets.'
+      ? tr(lang, error)
+      : error;
 
-export function ProfileGate() {
-  const { data, lang, signInLocal, logout } = useApp();
-  const [name, setName] = useState('Puleeno');
-  const [email, setEmail] = useState(
-    data.user?.email && data.user.email !== '' ? data.user.email : 'local@boardmark.app'
-  );
   return (
     <div className="auth-screen">
       <div className="auth-hero">
@@ -561,40 +510,49 @@ export function ProfileGate() {
         </div>
       </div>
       <div className="auth-form-panel">
-        <form
-          className="auth-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            signInLocal(name, email);
-          }}
-        >
+        <form className="auth-form" onSubmit={submit}>
           <h2>{tr(lang, 'Welcome back')}</h2>
           <p className="muted">{tr(lang, 'Sign in to continue to your workspace.')}</p>
           <label className="field">
-            <span className="field-label">{tr(lang, 'Display name')}</span>
+            <span className="field-label">{tr(lang, 'Email')}</span>
             <input
               className="input"
-              value={name}
-              placeholder={tr(lang, 'Enter your name...')}
-              onChange={(e) => setName(e.target.value)}
+              type="email"
+              inputMode="email"
+              autoComplete="username"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoFocus
+              required
             />
           </label>
           <label className="field">
-            <span className="field-label">Email</span>
+            <span className="field-label">{tr(lang, 'Password')}</span>
             <input
               className="input"
-              value={email}
-              placeholder="local@boardmark.app"
-              onChange={(e) => setEmail(e.target.value)}
+              type="password"
+              autoComplete="current-password"
+              placeholder={tr(lang, 'Password')}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
             />
           </label>
-          <button className="btn btn-primary btn-block" type="submit">
-            {tr(lang, 'Enter workspace')}
+          {errorText && <div className="form-error">{errorText}</div>}
+          <button
+            className="btn btn-primary btn-block"
+            disabled={busy || !email.trim() || !password}
+          >
+            {busy ? <Loader2 size={16} className="spin" /> : null}
+            {tr(lang, 'Sign in')}
           </button>
-          <p className="muted tiny">{tr(lang, 'Data is stored locally and synced via Turso.')}</p>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void logout()}>
-            Lock workspace
-          </button>
+          <p className="muted tiny">
+            {tr(
+              lang,
+              'Data is stored in Turso and shared with the desktop app. Install from boardmark.pages.dev to your home screen to use it as an app.'
+            )}
+          </p>
         </form>
       </div>
     </div>

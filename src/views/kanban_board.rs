@@ -476,12 +476,33 @@ fn card_visual<'a>(
     } else {
         theme::text_primary()
     };
-    let title_widget = if crate::emoji::contains_emoji(&card.title) {
-        text(&card.title).size(14).color(title_color).font(crate::emoji::EMOJI_FONT)
-    } else {
-        text(&card.title).size(14).color(title_color)
-    };
-    inner = inner.push(title_widget);
+    let mut title_row = row![].spacing(0);
+    let mut cur = String::new();
+    let mut cur_emoji = false;
+    let mut have = false;
+    let mut runs: Vec<(String, bool)> = Vec::new();
+    for ch in card.title.chars() {
+        let e = crate::emoji::is_emoji(ch);
+        if have && e != cur_emoji {
+            runs.push((std::mem::take(&mut cur), cur_emoji));
+            cur_emoji = e;
+        } else if !have {
+            cur_emoji = e;
+            have = true;
+        }
+        cur.push(ch);
+    }
+    if have {
+        runs.push((cur, cur_emoji));
+    }
+    for (txt, is_em) in &runs {
+        if *is_em {
+            title_row = title_row.push(text(txt.clone()).size(14).color(title_color).font(crate::emoji::EMOJI_FONT));
+        } else {
+            title_row = title_row.push(text(txt.clone()).size(14).color(title_color));
+        }
+    }
+    inner = inner.push(title_row);
 
     // Meta row: priority, due date, checklist, comments, initials
     let mut meta_row = row![].spacing(6).align_y(Alignment::Center);

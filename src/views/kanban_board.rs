@@ -272,37 +272,51 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         let list_target = app.drag_list_id.is_some()
             && !list_dragging
             && app.list_hover.as_ref().map(|(id, _)| id.as_str()) == Some(list.id.as_str());
-        let col_box = container(
-            column![
-                list_header,
-                scrollable(cards_col)
-                    .style(theme::scrollable)
-                    .height(Length::Shrink),
-                add_card_area,
-            ]
-            .spacing(14)
-            .padding(14),
+        let col_header = container(list_header)
+            .width(Length::Fixed(316.0))
+            .padding(14);
+        let col_body = mouse_area(
+            container(
+                column![
+                    scrollable(cards_col).style(theme::scrollable).height(Length::Shrink),
+                    add_card_area,
+                ]
+                .spacing(14)
+                .padding(14),
+            )
+            .width(Length::Fixed(316.0))
+            .style(move |_t| {
+                let mut s = theme::column_surface(_t);
+                if list_target {
+                    s.border.color = theme::accent();
+                    s.border.width = 2.0;
+                } else if is_drop_target {
+                    s.border.color = theme::accent();
+                    s.border.width = 2.0;
+                }
+                s
+            }),
         )
-        .width(Length::Fixed(316.0))
-        .style(move |_t| {
-            let mut s = theme::column_surface(_t);
-            if list_target {
-                s.border.color = theme::accent();
-                s.border.width = 2.0;
-            } else if is_drop_target {
-                s.border.color = theme::accent();
-                s.border.width = 2.0;
-            }
-            s
-        });
-
-        cols_row = cols_row.push(
-            mouse_area(col_box)
-                .on_enter(Message::ListDragEnter(list.id.clone()))
-                .on_exit(Message::ListDragExit)
-                .on_release(Message::ColumnRelease(list.id.clone()))
-                .on_move(|p| Message::ListColumnMove(list.id.clone(), p.x)),
-        );
+        .on_enter(Message::ListDragEnter(list.id.clone()))
+        .on_exit(Message::ListDragExit)
+        .on_release(Message::ColumnRelease(list.id.clone()))
+        .on_move(|p| Message::ListColumnMove(list.id.clone(), p.x));
+        let col_box = container(column![col_header, col_body].spacing(0))
+            .width(Length::Fixed(316.0))
+            .style(|_t| container::Style {
+                background: None,
+                border: iced::Border {
+                    color: theme::border(),
+                    width: 0.0,
+                    radius: 0.0.into(),
+                },
+                ..Default::default()
+            });
+        let col_full = mouse_area(col_box)
+            .on_enter(Message::ListDragEnter(list.id.clone()))
+            .on_exit(Message::ListDragExit)
+            .on_move(|p| Message::ListColumnMove(list.id.clone(), p.x));
+        cols_row = cols_row.push(col_full);
     }
 
     // Add List column

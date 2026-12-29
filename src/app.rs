@@ -19,7 +19,7 @@ use crate::models::note::NoteChecklistItem;
 use crate::models::kanban::{
     BackgroundType, Board, BoardCard, BoardLabel, BoardList, CardComment, CardFilters,
     CardPriority, ChecklistItem, Project, ViewMode, WorkspaceSection, LABEL_COLORS,
-    PROJECT_COLORS,
+    PROJECT_COLORS, default_board_labels,
 };
 use crate::i18n::{self, Lang};
 use crate::search::{SearchEngine, SearchResults};
@@ -47,8 +47,8 @@ pub enum ActiveModal {
     AccountForm(Option<String>), // None = create, Some(id) = edit
     AccountTypes,                // quản lý loại tài khoản
     AccountTypeForm(Option<String>),
-    LabelManager,                // quản lý thẻ (label) của board
-    LabelForm(Option<String>),   // None = tạo, Some(id) = sửa thẻ
+    LabelManager,                // quản lý nhãn (label) của board
+    LabelForm(String),           // form sửa nhãn (label)
 }
 
 /// Dropdown nào đang mở trong card detail header.
@@ -250,7 +250,8 @@ fn normalize_single_board(data: &mut WorkspaceData) {
             starred: true,
             archived: false,
             position: 1000,
-            labels: Vec::new(),
+            labels: default_board_labels(),
+            labels_seeded: true,
             created_at: now,
             updated_at: now,
         });
@@ -530,7 +531,7 @@ pub enum Message {
     BoardBackgroundFilePicked(Option<String>),
     SaveBoard,
 
-    // Label Manager (thẻ của board)
+    // Label Manager (nhãn của board)
     OpenLabelManager,
     AddLabel,
     EditLabel(String),
@@ -999,13 +1000,28 @@ impl BoardmarkApp {
         Lang::from_code(&self.data.language)
     }
 
-    /// Thẻ (label) của board đang mở — App dùng đúng 1 board duy nhất.
+    /// Vị trí board đang mở trong `data.boards`: ưu tiên `active_board_id`,
+    /// fallback về board đầu tiên. Đọc lẫn ghi nhãn (label) đều đi qua index
+    /// này để hai đường không bao giờ lệch nhau.
+    fn active_board_index(&self) -> Option<usize> {
+        Some(
+            self.data
+                .boards
+                .iter()
+                .position(|b| b.id == self.active_board_id)
+                .unwrap_or(0),
+        )
+    }
+
+    fn active_board_mut(&mut self) -> Option<&mut Board> {
+        self.active_board_index()
+            .and_then(|i| self.data.boards.get_mut(i))
+    }
+
+    /// Nhãn (label) của board đang mở — App dùng đúng 1 board duy nhất.
     pub fn board_labels(&self) -> &[BoardLabel] {
-        self.data
-            .boards
-            .iter()
-            .find(|b| b.id == self.active_board_id)
-            .or_else(|| self.data.boards.first())
+        self.active_board_index()
+            .and_then(|i| self.data.boards.get(i))
             .map(|b| b.labels.as_slice())
             .unwrap_or(&[])
     }
@@ -1431,7 +1447,7 @@ impl BoardmarkApp {
                         self.label_name_input.clear();
                         self.label_color_input = self.next_label_color();
                     }
-                    ActiveModal::LabelForm(Some(id)) => {
+                    ActiveModal::LabelForm(id) => {
                         let found = self
                             .board_labels()
                             .iter()
@@ -1441,10 +1457,6 @@ impl BoardmarkApp {
                             self.label_name_input = name;
                             self.label_color_input = color;
                         }
-                    }
-                    ActiveModal::LabelForm(None) => {
-                        self.label_name_input.clear();
-                        self.label_color_input = self.next_label_color();
                     }
                     ActiveModal::CommandPalette => {
                         self.command_query.clear();
@@ -1699,13 +1711,20 @@ impl BoardmarkApp {
             Message::ToggleCardLabel(label_id) => {
                 if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
                     if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
+                        let mut changed = false;
                         if let Some(pos) = card.label_ids.iter().position(|l| l == &label_id) {
                             card.label_ids.remove(pos);
-                        } else {
+                            changed = true;
+                        } else if card.label_ids.len() < LABEL_COLORS.len() {
+                            // Giới hạn số nhãn mỗi card theo kích thước bảng màu
+                            // để hàng chip không dài vô hạn trên card board.
                             card.label_ids.push(label_id);
+                            changed = true;
                         }
-                        card.updated_at = Utc::now().timestamp();
-                        self.save();
+                        if changed {
+                            card.updated_at = Utc::now().timestamp();
+                            self.save();
+                        }
                     }
                 }
             }
@@ -1867,7 +1886,7 @@ impl BoardmarkApp {
                 }
             }
 
-            // Label Manager (thẻ của board)
+            // Label Manager (nhãn của board)
             Message::OpenLabelManager => {
                 return self.update(Message::OpenModal(ActiveModal::LabelManager));
             }
@@ -1881,7 +1900,7 @@ impl BoardmarkApp {
                         name,
                         color: self.label_color_input.clone(),
                     };
-                    if let Some(b) = self.data.boards.first_mut() {
+                    if let Some(b) = self.active_board_mut() {
                         b.labels.push(label);
                         b.updated_at = Utc::now().timestamp();
                     }
@@ -1891,17 +1910,18 @@ impl BoardmarkApp {
                 }
             }
             Message::EditLabel(id) => {
-                return self.update(Message::OpenModal(ActiveModal::LabelForm(Some(id))));
+                return self.update(Message::OpenModal(ActiveModal::LabelForm(id)));
             }
             Message::SaveLabel => {
                 let name = self.label_name_input.trim().to_string();
+                let color = self.label_color_input.clone();
                 if !name.is_empty() {
-                    if let ActiveModal::LabelForm(Some(id)) = &self.active_modal {
+                    if let ActiveModal::LabelForm(id) = &self.active_modal {
                         let id = id.clone();
-                        if let Some(b) = self.data.boards.first_mut() {
+                        if let Some(b) = self.active_board_mut() {
                             if let Some(l) = b.labels.iter_mut().find(|l| l.id == id) {
                                 l.name = name;
-                                l.color = self.label_color_input.clone();
+                                l.color = color;
                             }
                             b.updated_at = Utc::now().timestamp();
                         }
@@ -1911,7 +1931,7 @@ impl BoardmarkApp {
                 }
             }
             Message::DeleteLabel(id) => {
-                if let Some(b) = self.data.boards.first_mut() {
+                if let Some(b) = self.active_board_mut() {
                     b.labels.retain(|l| l.id != id);
                     b.updated_at = Utc::now().timestamp();
                 }
@@ -1921,8 +1941,7 @@ impl BoardmarkApp {
                         card.updated_at = Utc::now().timestamp();
                     }
                 }
-                if matches!(self.active_modal, ActiveModal::LabelForm(Some(ref lid)) if *lid == id)
-                {
+                if matches!(self.active_modal, ActiveModal::LabelForm(ref lid) if *lid == id) {
                     self.active_modal = ActiveModal::LabelManager;
                 }
                 self.save();

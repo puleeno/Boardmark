@@ -60,7 +60,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             view_account_type_form(app, type_id.as_deref())
         }
         ActiveModal::LabelManager => view_label_manager(app),
-        ActiveModal::LabelForm(label_id) => view_label_form(app, label_id.as_deref()),
+        ActiveModal::LabelForm(_) => view_label_form(app),
         ActiveModal::CardMenu(card_id) => view_card_menu(app, card_id),
         ActiveModal::MoveCard(card_id) => view_move_card_modal(app, card_id),
         ActiveModal::BookmarkMenu(bm_id) => view_bookmark_menu(app, bm_id),
@@ -296,7 +296,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     ]
     .spacing(12);
 
-    // Labels — thẻ động của board, do user quản lý qua Label Manager.
+    // Labels — nhãn động của board, do user quản lý qua Label Manager.
     let mut labels_row = row![].spacing(6);
     for l in app.board_labels() {
         let active = card.label_ids.iter().any(|id| *id == l.id);
@@ -1076,6 +1076,23 @@ fn view_label_manager(app: &BoardmarkApp) -> Element<'_, Message> {
         );
     }
 
+    let can_add = !app.label_name_input.trim().is_empty();
+    let add_btn = button(
+        row![
+            crate::icons::plus(13.0, Color::WHITE),
+            text(i18n::tr(lang, "Add label")).size(13).color(Color::WHITE),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    )
+    .style(theme::primary_button)
+    .padding([10, 16]);
+    let add_btn = if can_add {
+        add_btn.on_press(Message::AddLabel)
+    } else {
+        add_btn
+    };
+
     column![
         modal_header(lang, i18n::tr(lang, "Manage tags")),
         scrollable(list)
@@ -1098,17 +1115,7 @@ fn view_label_manager(app: &BoardmarkApp) -> Element<'_, Message> {
                 .padding([10, 15])
                 .on_press(Message::CloseModal),
             iced::widget::horizontal_space(),
-            button(
-                row![
-                    crate::icons::plus(13.0, Color::WHITE),
-                    text(i18n::tr(lang, "Add label")).size(13).color(Color::WHITE),
-                ]
-                .spacing(6)
-                .align_y(Alignment::Center),
-            )
-            .style(theme::primary_button)
-            .padding([10, 16])
-            .on_press(Message::AddLabel),
+            add_btn,
         ]
         .spacing(10),
     ]
@@ -1117,16 +1124,8 @@ fn view_label_manager(app: &BoardmarkApp) -> Element<'_, Message> {
     .into()
 }
 
-fn view_label_form<'a>(
-    app: &'a BoardmarkApp,
-    label_id: Option<&'a str>,
-) -> Element<'a, Message> {
+fn view_label_form(app: &BoardmarkApp) -> Element<'_, Message> {
     let lang = app.lang();
-    let title_str = if label_id.is_some() {
-        i18n::tr(lang, "Edit label")
-    } else {
-        i18n::tr(lang, "Add label")
-    };
 
     let mut color_row = row![].spacing(9);
     for &c in LABEL_COLORS {
@@ -1150,15 +1149,26 @@ fn view_label_form<'a>(
         );
     }
 
+    let can_save = !app.label_name_input.trim().is_empty();
+    let save_btn = button(text(i18n::tr(lang, "Save")).size(13).color(Color::WHITE))
+        .style(theme::primary_button)
+        .padding([10, 18]);
+    let save_btn = if can_save {
+        save_btn.on_press(Message::SaveLabel)
+    } else {
+        save_btn
+    };
+
     column![
-        modal_header(lang, title_str),
+        modal_header(lang, i18n::tr(lang, "Edit label")),
         column![
             field_label(i18n::tr(lang, "Tag name")),
             styled_input(
                 i18n::tr(lang, "e.g. Design, Marketing..."),
                 &app.label_name_input,
                 Message::NewLabelNameChanged,
-            ),
+            )
+            .on_submit(Message::SaveLabel),
         ]
         .spacing(6),
         column![field_label(i18n::tr(lang, "Color")), color_row.wrap()].spacing(8),
@@ -1168,10 +1178,7 @@ fn view_label_form<'a>(
                 .padding([10, 15])
                 .on_press(Message::CloseModal),
             iced::widget::horizontal_space(),
-            button(text(i18n::tr(lang, "Save")).size(13).color(Color::WHITE))
-                .style(theme::primary_button)
-                .padding([10, 18])
-                .on_press(Message::SaveLabel),
+            save_btn,
         ]
         .spacing(10),
     ]

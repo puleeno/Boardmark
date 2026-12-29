@@ -97,9 +97,13 @@ pub struct Board {
     pub starred: bool,
     pub archived: bool,
     pub position: i64,
-    /// Thẻ (label) do user tự quản lý cho board này.
+    /// Nhãn (label) do user tự quản lý cho board này.
     #[serde(default)]
     pub labels: Vec<BoardLabel>,
+    /// Đã seed bộ nhãn mặc định lần đầu chưa — cờ này tách "board cũ chưa
+    /// migrate" khỏi "user đã xóa hết nhãn", để seed không chạy lại.
+    #[serde(default)]
+    pub labels_seeded: bool,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -168,7 +172,7 @@ pub struct CardComment {
     pub updated_at: i64,
 }
 
-/// Thẻ (label) gắn vào card — user tự tạo/sửa/xóa qua Label Manager.
+/// Nhãn (label) gắn vào card — user tự tạo/sửa/xóa qua Label Manager.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BoardLabel {
     pub id: String,

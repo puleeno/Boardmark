@@ -109,6 +109,7 @@ impl WorkspaceData {
             archived: false,
             position: 1000,
             labels: default_board_labels(),
+            labels_seeded: true,
             created_at: now,
             updated_at: now,
         }];
@@ -446,13 +447,19 @@ pub fn ensure_account_types(data: &mut WorkspaceData) {
     }
 }
 
-/// Board cũ chưa có thẻ (label) riêng nào — seed bộ mặc định từ
-/// BOARD_LABELS để card detail luôn có thẻ để gắn.
+/// Seed nhãn mặc định đúng một lần cho mỗi board: board cũ chưa có nhãn
+/// (payload thiếu trường `labels`) được gán từ BOARD_LABELS và đánh dấu
+/// `labels_seeded`, còn board mà user đã xóa hết nhãn thì giữ nguyên
+/// danh sách rỗng thay vì seed lại.
 pub fn ensure_board_labels(data: &mut WorkspaceData) {
     for board in &mut data.boards {
+        if board.labels_seeded {
+            continue;
+        }
         if board.labels.is_empty() {
             board.labels = default_board_labels();
         }
+        board.labels_seeded = true;
     }
 }
 

@@ -20,6 +20,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     let total_cards = app
         .filtered_cards()
         .iter()
+        .filter(|c| if app.show_archived { c.archived } else { !c.archived })
         .filter(|c| !c.is_completed)
         .count();
 
@@ -78,7 +79,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     )
     .style(theme::ghost_button)
     .padding([7, 12])
-    .on_press(Message::OpenModal(ActiveModal::ArchivedCards));
+    .on_press(Message::ToggleShowArchived);
 
     let labels_btn = button(
         row![
@@ -140,7 +141,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .data
         .lists
         .iter()
-        .filter(|l| l.board_id == app.active_board_id && !l.archived)
+        .filter(|l| l.board_id == app.active_board_id && if app.show_archived { l.archived } else { !l.archived })
         .collect();
     lists.sort_by_key(|l| l.position);
 

@@ -304,6 +304,7 @@ pub struct BoardmarkApp {
     pub active_section: WorkspaceSection,
     pub active_board_id: String,
     pub view_mode: ViewMode,
+    pub show_archived: bool,
     pub filters: CardFilters,
     pub active_modal: ActiveModal,
 
@@ -502,6 +503,7 @@ pub enum Message {
     // Navigation
     SwitchSection(WorkspaceSection),
     SwitchViewMode(ViewMode),
+    ToggleShowArchived,
     OpenModal(ActiveModal),
     CloseModal,
 
@@ -721,6 +723,7 @@ impl BoardmarkApp {
             active_section: WorkspaceSection::Kanban,
             active_board_id,
             view_mode: ViewMode::Board,
+            show_archived: false,
             filters: CardFilters::default(),
             active_modal: ActiveModal::None,
 
@@ -1425,6 +1428,9 @@ impl BoardmarkApp {
             }
             Message::SwitchViewMode(mode) => {
                 self.view_mode = mode;
+            }
+            Message::ToggleShowArchived => {
+                self.show_archived = !self.show_archived;
             }
             Message::OpenModal(modal) => {
                 match &modal {
@@ -3512,12 +3518,19 @@ impl BoardmarkApp {
                 if c.board_id != self.active_board_id {
                     return false;
                 }
-                if c.archived {
-                    return false;
-                }
-                // Cards inside an archived list are hidden along with it.
-                if archived_lists.contains(c.list_id.as_str()) {
-                    return false;
+                if self.show_archived {
+                    // Show archived cards (and cards in archived lists).
+                    if !c.archived && !archived_lists.contains(c.list_id.as_str()) {
+                        return false;
+                    }
+                } else {
+                    if c.archived {
+                        return false;
+                    }
+                    // Cards inside an archived list are hidden along with it.
+                    if archived_lists.contains(c.list_id.as_str()) {
+                        return false;
+                    }
                 }
                 if let Some(r) = &results {
                     if !r.cards.contains(&c.id) {

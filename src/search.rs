@@ -82,7 +82,7 @@ impl SearchEngine {
         };
 
         // Group checklist items and comments by card so card search also
-        // matches their full text content.
+        // matches their full text content (comment text and author).
         let mut card_extra: std::collections::HashMap<&str, String> =
             std::collections::HashMap::new();
         for item in &data.checklists {
@@ -92,10 +92,9 @@ impl SearchEngine {
                 .push_str(&format!("\n{}", item.text));
         }
         for cmt in &data.comments {
-            card_extra
-                .entry(cmt.card_id.as_str())
-                .or_default()
-                .push_str(&format!("\n{}", cmt.text));
+            let extra = card_extra.entry(cmt.card_id.as_str()).or_default();
+            extra.push_str(&format!("\n{}", cmt.text));
+            extra.push_str(&format!("\n{}", cmt.author_name));
         }
 
         for card in &data.cards {

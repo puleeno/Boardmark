@@ -1,4 +1,5 @@
 mod app;
+mod emoji;
 mod attachments;
 mod avatar;
 mod crypto;
@@ -23,11 +24,28 @@ pub fn main() -> iced::Result {
         _ => iced::window::Position::Centered,
     };
 
+    let emoji_bytes: Vec<std::borrow::Cow<'static, [u8]>> = {
+        #[cfg(target_os = "macos")]
+        {
+            std::fs::read("/System/Library/Fonts/Apple Color Emoji.ttc")
+                .map(|b| vec![std::borrow::Cow::Owned(b)])
+                .unwrap_or_default()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Vec::new()
+        }
+    };
+
     iced::application(
         BoardmarkApp::title,
         BoardmarkApp::update,
         BoardmarkApp::view,
     )
+    .settings(iced::Settings {
+        fonts: emoji_bytes,
+        ..Default::default()
+    })
     .theme(|app: &BoardmarkApp| {
         if app.data.dark_mode {
             iced::Theme::Dark

@@ -476,7 +476,12 @@ fn card_visual<'a>(
     } else {
         theme::text_primary()
     };
-    inner = inner.push(text(&card.title).size(14).color(title_color));
+    let title_widget = if crate::emoji::contains_emoji(&card.title) {
+        text(&card.title).size(14).color(title_color).font(crate::emoji::EMOJI_FONT)
+    } else {
+        text(&card.title).size(14).color(title_color)
+    };
+    inner = inner.push(title_widget);
 
     // Meta row: priority, due date, checklist, comments, initials
     let mut meta_row = row![].spacing(6).align_y(Alignment::Center);

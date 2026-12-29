@@ -325,7 +325,9 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
     }
 
     // Checklist
-    let mut checklist_col = column![field_label(i18n::tr(lang, "Checklist"))].spacing(6);
+    let mut checklist_col = column![field_label(i18n::tr(lang, "Checklist"))]
+        .spacing(6)
+        .width(Length::Fill);
     for item in app.data.checklists.iter().filter(|i| i.card_id == card.id) {
         checklist_col = checklist_col.push(
             row![
@@ -455,7 +457,8 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
             .padding([10, 18])
             .on_press(Message::SaveCardDetails),
     ]
-    .spacing(10);
+    .spacing(10)
+    .align_y(Alignment::Center);
 
     // Attachments (upload Catbox)
     let attachments_el = crate::views::attachments::view(
@@ -470,7 +473,12 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         title_field,
         desc_field,
         due_assignee,
-        column![field_label(i18n::tr(lang, "Labels")), labels_row.wrap()].spacing(6),
+        column![
+            field_label(i18n::tr(lang, "Labels")),
+            labels_row.wrap(),
+        ]
+        .spacing(6)
+        .width(Length::Fill),
         checklist_col,
         attachments_el,
     ]
@@ -481,6 +489,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
         comment_input,
         scrollable(comment_items)
             .style(theme::scrollable)
+            .width(Length::Fill)
             .height(Length::Fixed(480.0)),
     ]
     .spacing(10)
@@ -503,14 +512,18 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
             _ => None,
         });
 
+    // Scrollable mặc định width = Shrink nên trước đây pane trái phình ra
+    // và đè lên cột comments; ép Fill để nó chỉ chiếm phần còn lại của modal.
     let panes = row![
         scrollable(left_pane)
             .style(theme::scrollable)
+            .width(Length::Fill)
             .height(Length::Fixed(520.0)),
         comments_pane,
     ]
     .spacing(24)
-    .align_y(Alignment::Start);
+    .align_y(Alignment::Start)
+    .width(Length::Fill);
 
     let mut body = column![header].spacing(16).padding(24);
     if app.card_dd_open.is_some() {

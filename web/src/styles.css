@@ -657,6 +657,7 @@ html[data-theme='light'] .segmented { background: rgba(16, 24, 40, 0.04); }
   scroll-snap-type: x proximity;
 }
 .kanban-col {
+  position: relative;
   flex: 0 0 296px;
   max-height: 100%;
   min-height: 120px;
@@ -672,6 +673,37 @@ html[data-theme='light'] .segmented { background: rgba(16, 24, 40, 0.04); }
 }
 html[data-theme='light'] .kanban-col { background: rgba(255, 255, 255, 0.72); border-color: var(--border); }
 .kanban-col.drop-target { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.kanban-col.list-dragging { opacity: 0.4; }
+.kanban-col.drop-before::before,
+.kanban-col.drop-after::after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.kanban-col.drop-before::before { left: -9px; }
+.kanban-col.drop-after::after { right: -9px; }
+.col-drag-handle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 24px;
+  margin-left: -6px;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.kanban-col:hover .col-drag-handle,
+.kanban-col:focus-within .col-drag-handle { opacity: 1; }
 .kanban-col-head {
   flex: none;
   display: flex;
@@ -769,6 +801,14 @@ html[data-theme='light'] .kanban-card { box-shadow: 0 3px 10px rgba(16, 24, 40, 
   border: 1px solid var(--accent);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
 }
+.list-ghost {
+  width: 280px;
+  background: var(--card-bg);
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+}
+.list-ghost .kanban-col-head { padding: 11px 10px 11px 14px; }
 .add-card-btn { color: var(--accent-text); justify-content: flex-start; }
 .add-card-form { display: flex; flex-direction: column; gap: 8px; }
 .kanban-col.add-list-col { padding: 10px; gap: 8px; flex-basis: 280px; }
@@ -1400,6 +1440,7 @@ html[data-theme='light'] .attachment-card { background: rgba(16, 24, 40, 0.025);
   /* Touch: show drag handle and menu button without hover */
   .card-drag-handle { display: inline-flex; opacity: 0.85; }
   .kanban-card:hover .card-drag-handle { opacity: 0.85; }
+  .col-drag-handle { opacity: 0.85; }
   .card-more { opacity: 0.9; }
   .card-title { padding-right: 70px; }
 

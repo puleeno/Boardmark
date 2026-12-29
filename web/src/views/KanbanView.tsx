@@ -153,6 +153,17 @@ export function KanbanView() {
   const dragRef = useRef(drag);
   dragRef.current = drag;
   const suppressClickRef = useRef(0);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // List (column) drag state
+  const [listDrag, setListDrag] = useState<{
+    listId: string;
+    x: number;
+    y: number;
+    drop: { listId: string; before: boolean } | null;
+  } | null>(null);
+  const listDragRef = useRef(listDrag);
+  listDragRef.current = listDrag;
 
   const cards = useMemo(
     () => filteredCards(data, ui.kanbanFilter),
@@ -260,8 +271,97 @@ export function KanbanView() {
     });
   }
 
+  function autoScroll(x: number) {
+    const el = scrollRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const edge = 56;
+    if (x < rect.left + edge) el.scrollLeft -= Math.max(8, (rect.left + edge - x) * 0.25);
+    else if (x > rect.right - edge) el.scrollLeft += Math.max(8, (x - (rect.right - edge)) * 0.25);
+  }
+
+  function reorderList(listId: string, beforeListId: string | null) {
+    mutate((d) => {
+      const now = nowSec();
+      const ids = sortByPosition(
+        d.lists.filter((l) => l.board_id === boardId && !l.archived && l.id !== listId)
+      ).map((l) => l.id);
+      let idx = beforeListId ? ids.indexOf(beforeListId) : -1;
+      if (idx < 0) idx = ids.length;
+      ids.splice(idx, 0, listId);
+      ids.forEach((id, i) => {
+        const l = d.lists.find((x) => x.id === id);
+        if (l) {
+          l.position = (i + 1) * 1000;
+          l.updated_at = now;
+        }
+      });
+    });
+  }
+
+  function startListDrag(listId: string, e: React.PointerEvent) {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (dragRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let active = false;
+
+    const computeListDrop = (
+      x: number,
+      y: number
+    ): { listId: string; before: boolean } | null => {
+      const el = document.elementFromPoint(x, y);
+      if (!el) return null;
+      const colEl = el.closest('[data-col-id]') as HTMLElement | null;
+      if (!colEl) return null;
+      const targetId = colEl.dataset.colId || '';
+      if (!targetId || targetId === listId) return null;
+      const rect = colEl.getBoundingClientRect();
+      return { listId: targetId, before: x < rect.left + rect.width / 2 };
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+      active = true;
+      ev.preventDefault();
+      autoScroll(ev.clientX);
+      setListDrag({
+        listId,
+        x: ev.clientX,
+        y: ev.clientY,
+        drop: computeListDrop(ev.clientX, ev.clientY),
+      });
+    };
+    const finish = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      const d = listDragRef.current;
+      if (active && d?.drop) {
+        const drop = d.drop;
+        const others = sortByPosition(
+          data.lists.filter((l) => l.board_id === boardId && !l.archived && l.id !== listId)
+        );
+        let beforeListId: string | null = null;
+        const idx = others.findIndex((l) => l.id === drop.listId);
+        if (idx >= 0) beforeListId = drop.before ? drop.listId : others[idx + 1]?.id ?? null;
+        reorderList(listId, beforeListId);
+        suppressClickRef.current = Date.now();
+      } else if (active) {
+        suppressClickRef.current = Date.now();
+      }
+      setListDrag(null);
+    };
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  }
+
   function startDrag(cardId: string, e: React.PointerEvent) {
     if (e.button !== undefined && e.button !== 0) return;
+    if (listDragRef.current) return;
     e.preventDefault();
     e.stopPropagation();
     const startX = e.clientX;
@@ -292,6 +392,7 @@ export function KanbanView() {
       if (!active && Math.hypot(dx, dy) < 6) return;
       active = true;
       ev.preventDefault();
+      autoScroll(ev.clientX);
       const drop = computeDrop(ev.clientX, ev.clientY);
       setDrag({ cardId, x: ev.clientX, y: ev.clientY, drop });
     };
@@ -401,7 +502,7 @@ export function KanbanView() {
         </div>
       </div>
 
-      <div className="kanban-scroll">
+      <div className="kanban-scroll" ref={scrollRef}>
         {lists.map((list) => {
           const listCards = sortByPosition(cards.filter((c) => c.list_id === list.id));
           const limit = cardLimits[list.id] ?? 100;
@@ -410,13 +511,35 @@ export function KanbanView() {
           const countLabel =
             list.wip_limit > 0 ? `${listCards.length}/${list.wip_limit}` : String(listCards.length);
           const isTarget = drag?.drop?.listId === list.id;
+          const isListDragging = listDrag?.listId === list.id;
+          const listDrop = listDrag?.drop?.listId === list.id ? listDrag.drop : null;
           return (
             <section
               key={list.id}
-              className={`kanban-col ${isTarget ? 'drop-target' : ''}`}
+              className={`kanban-col ${isTarget ? 'drop-target' : ''} ${
+                isListDragging ? 'list-dragging' : ''
+              } ${listDrop?.before ? 'drop-before' : ''} ${
+                listDrop && !listDrop.before ? 'drop-after' : ''
+              }`}
               data-list-id={list.id}
+              data-col-id={list.id}
             >
-              <div className="kanban-col-head">
+              <div
+                className="kanban-col-head"
+                onPointerDown={(e) => {
+                  if (e.pointerType !== 'mouse') return;
+                  if ((e.target as HTMLElement).closest('button, a, input, .col-drag-handle'))
+                    return;
+                  startListDrag(list.id, e);
+                }}
+              >
+                <span
+                  className="col-drag-handle"
+                  title="Drag to reorder"
+                  onPointerDown={(e) => startListDrag(list.id, e)}
+                >
+                  <GripVertical size={14} />
+                </span>
                 <div className="kanban-col-title">{list.title}</div>
                 <span className="pill count-pill">{countLabel}</span>
                 <button
@@ -587,6 +710,26 @@ export function KanbanView() {
           <CardVisual card={draggedCard} data={data} ghost />
         </div>
       )}
+
+      {listDrag && (() => {
+        const list = data.lists.find((l) => l.id === listDrag.listId);
+        if (!list) return null;
+        const count = cards.filter((c) => c.list_id === list.id).length;
+        const countLabel =
+          list.wip_limit > 0 ? `${count}/${list.wip_limit}` : String(count);
+        return (
+          <div
+            className="drag-ghost list-ghost"
+            style={{ left: listDrag.x - 140, top: listDrag.y - 18 }}
+          >
+            <div className="kanban-col-head">
+              <GripVertical size={14} />
+              <div className="kanban-col-title">{list.title}</div>
+              <span className="pill count-pill">{countLabel}</span>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

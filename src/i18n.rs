@@ -189,6 +189,7 @@ fn vi(key: &str) -> Option<&'static str> {
         "Import Trello" => "Import Trello",
         "New project" => "Tạo dự án",
         "{0} cards" => "{0} thẻ",
+        "Show {0} more" => "Hiện thêm {0}",
         "No projects yet." => "Chưa có dự án nào.",
         "Create a project to attach to your Kanban cards." => {
             "Tạo dự án để gắn vào các thẻ Kanban của bạn."
@@ -225,6 +226,13 @@ fn vi(key: &str) -> Option<&'static str> {
         "Project" => "Dự án",
         "Priority" => "Độ ưu tiên",
         "Labels" => "Nhãn",
+        "Manage tags" => "Quản lý nhãn",
+        "Tags" => "Nhãn",
+        "Tag name" => "Tên nhãn",
+        "e.g. Design, Marketing..." => "vd: Thiết kế, Marketing...",
+        "Add label" => "Thêm nhãn",
+        "Edit label" => "Sửa nhãn",
+        "No labels yet." => "Chưa có nhãn nào.",
         "Cover color" => "Màu bìa",
         "Move to list" => "Chuyển sang cột",
         "Move card" => "Chuyển thẻ",

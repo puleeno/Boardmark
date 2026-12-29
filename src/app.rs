@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use chrono::{Datelike, Local, Utc};
 use iced::widget::{button, column, container, mouse_area, row, stack, text, text_editor};
@@ -16,12 +17,12 @@ use crate::models::account::{Account, AccountType, ACCOUNT_TYPE_COLORS};
 use crate::models::contact::{Contact, CONTACT_COLORS};
 use crate::models::note::NoteChecklistItem;
 use crate::models::kanban::{
-    BackgroundType, Board, BoardCard, BoardList, CardComment, CardFilters,
-    CardPriority, ChecklistItem, Project, ViewMode, WorkspaceSection,
-    PROJECT_COLORS,
+    BackgroundType, Board, BoardCard, BoardLabel, BoardList, CardComment, CardFilters,
+    CardPriority, ChecklistItem, Project, ViewMode, WorkspaceSection, LABEL_COLORS,
+    PROJECT_COLORS, default_board_labels,
 };
 use crate::i18n::{self, Lang};
-use crate::search::SearchEngine;
+use crate::search::{SearchEngine, SearchResults};
 use crate::storage::{self, UserProfile, WorkspaceData};
 use crate::theme;
 use crate::views;
@@ -46,6 +47,8 @@ pub enum ActiveModal {
     AccountForm(Option<String>), // None = create, Some(id) = edit
     AccountTypes,                // quản lý loại tài khoản
     AccountTypeForm(Option<String>),
+    LabelManager,                // quản lý nhãn (label) của board
+    LabelForm(String),           // form sửa nhãn (label)
 }
 
 /// Dropdown nào đang mở trong card detail header.
@@ -173,13 +176,17 @@ pub struct PendingUpload {
 pub struct LightboxState {
     pub attachments: Vec<Attachment>,
     pub index: usize,
+    /// Entity sở hữu các ảnh — cần để xóa attachment ngay trong lightbox.
+    pub target: AttachmentTarget,
 }
 
 /// Trạng thái cache ảnh thumbnail (download từ URL Catbox).
+/// Lưu `Handle` (Arc-based) thay vì Vec<u8> để clone rẻ mỗi frame và giữ
+/// nguyên image id — tránh iced decode/upload lại texture liên tục.
 #[derive(Debug, Clone)]
 pub enum AttachmentImageState {
     Loading,
-    Ready(Vec<u8>),
+    Ready(iced::widget::image::Handle),
     Failed,
 }
 
@@ -243,6 +250,8 @@ fn normalize_single_board(data: &mut WorkspaceData) {
             starred: true,
             archived: false,
             position: 1000,
+            labels: default_board_labels(),
+            labels_seeded: true,
             created_at: now,
             updated_at: now,
         });
@@ -324,6 +333,10 @@ pub struct BoardmarkApp {
     pub project_color_input: String,
     pub project_tags_input: String,
 
+    // Label Manager inputs (thêm mới trong modal quản lý + sửa trong form)
+    pub label_name_input: String,
+    pub label_color_input: String,
+
     // Bookmark Manager state
     pub bm_scope: BookmarkFilterScope,
     pub bm_search: String,
@@ -391,9 +404,47 @@ pub struct BoardmarkApp {
     pub pending_uploads: Vec<PendingUpload>,
     pub attachment_images: HashMap<String, AttachmentImageState>,
     pub lightbox: Option<LightboxState>,
+    /// Chỉ scan lại danh sách URL ảnh khi data attachment thay đổi —
+    /// trước đây hàm ensure chạy sau MỌI message (kể cả mouse move).
+    attachments_dirty: bool,
 
-    // Full-text search index (rebuilt on every data change)
-    pub search_engine: SearchEngine,
+    // Performance: debounce save + reindex search ngoài UI thread
+    /// Đánh dấu cần reindex; task nền rebuild engine rồi báo lại.
+    search_dirty: bool,
+    search_running: bool,
+    /// Save Turso được gom qua debounce 400ms thay vì mỗi mutation một lần.
+    save_debounce_armed: bool,
+    pending_turso_data: Option<WorkspaceData>,
+    /// Giới hạn số card render mỗi cột — click "Show more" để tăng dần.
+    pub list_card_limits: HashMap<String, usize>,
+
+    // Full-text search index (rebuilt on data change, off the UI thread)
+    pub search_engine: SharedSearchEngine,
+}
+
+/// SearchEngine được chia sẻ giữa UI thread và task reindex chạy nền —
+/// reindex toàn bộ index với data lớn đủ nặng để phải đưa ra khỏi UI thread.
+#[derive(Clone)]
+pub struct SharedSearchEngine(pub Arc<Mutex<SearchEngine>>);
+
+impl SharedSearchEngine {
+    pub fn new(engine: SearchEngine) -> Self {
+        Self(Arc::new(Mutex::new(engine)))
+    }
+
+    /// Tra cứu với cache theo query — rẻ khi được gọi mỗi frame.
+    pub fn search(&self, query: &str) -> Arc<SearchResults> {
+        self.0
+            .lock()
+            .map(|e| e.search(query))
+            .unwrap_or_else(|_| Arc::new(SearchResults::default()))
+    }
+}
+
+impl std::fmt::Debug for SharedSearchEngine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SharedSearchEngine").finish()
+    }
 }
 
 fn copy_to_clipboard(text: &str) {
@@ -452,6 +503,7 @@ pub enum Message {
     MoveCardToList(String, String),
     DeleteCard(String),
     ArchiveCard(String),
+    ShowMoreListCards(String),
 
     // Card Detail Modal
     CardTitleChanged(String),
@@ -478,6 +530,15 @@ pub enum Message {
     PickBoardBackground,
     BoardBackgroundFilePicked(Option<String>),
     SaveBoard,
+
+    // Label Manager (nhãn của board)
+    OpenLabelManager,
+    AddLabel,
+    EditLabel(String),
+    DeleteLabel(String),
+    SaveLabel,
+    NewLabelNameChanged(String),
+    NewLabelColorChanged(String),
 
     // Project Modal
     ProjectNameChanged(String),
@@ -536,6 +597,10 @@ pub enum Message {
     TursoSaved(Result<storage::SyncReport, String>),
     SyncNow,
     SyncTick,
+    /// Debounce 400ms sau mutation cuối cùng → flush save_to_turso.
+    SaveDebounceElapsed,
+    /// SearchEngine mới được rebuild xong trên thread nền.
+    SearchReindexed(SharedSearchEngine),
     WindowEvent(iced::window::Event),
     ImportTrelloFile,
     TrelloFilePicked(Option<String>),
@@ -587,7 +652,11 @@ pub enum Message {
     AttachmentImageLoaded(String, Result<Vec<u8>, String>),
 
     // Lightbox xem ảnh full-size
-    OpenAttachmentViewer(Vec<Attachment>, usize),
+    OpenAttachmentViewer(AttachmentTarget, Vec<Attachment>, usize),
+    /// Xóa attachment đang xem trong lightbox.
+    DeleteViewerAttachment,
+    /// No-op: chặn click trên vùng modal card không xuyên xuống backdrop.
+    ModalInteract,
     AttachmentViewerPrev,
     AttachmentViewerNext,
     CloseAttachmentViewer,
@@ -643,6 +712,9 @@ impl BoardmarkApp {
             project_desc_input: String::new(),
             project_color_input: PROJECT_COLORS[0].to_string(),
             project_tags_input: String::new(),
+
+            label_name_input: String::new(),
+            label_color_input: LABEL_COLORS[0].to_string(),
 
             bm_scope: BookmarkFilterScope::All,
             bm_search: String::new(),
@@ -706,11 +778,23 @@ impl BoardmarkApp {
             pending_uploads: Vec::new(),
             attachment_images: HashMap::new(),
             lightbox: None,
+            attachments_dirty: true,
 
-            search_engine: SearchEngine::new(),
+            search_dirty: false,
+            search_running: false,
+            save_debounce_armed: false,
+            pending_turso_data: None,
+            list_card_limits: HashMap::new(),
+
+            search_engine: SharedSearchEngine::new(SearchEngine::new()),
         };
         storage::ensure_account_types(&mut app.data);
-        app.search_engine.reindex(&app.data);
+        storage::ensure_board_labels(&mut app.data);
+        {
+            let mut engine = SearchEngine::new();
+            engine.reindex(&app.data);
+            app.search_engine = SharedSearchEngine::new(engine);
+        }
 
         (app, Task::perform(storage::load_from_turso(), Message::TursoLoaded))
     }
@@ -752,11 +836,9 @@ impl BoardmarkApp {
     }
 
     fn save(&mut self) {
-        // Skip the (relatively expensive) search reindex while a drag is in
-        // progress; it runs on the first save after the drag ends.
-        if !self.drag_active {
-            self.search_engine.reindex(&self.data);
-        }
+        // Reindex chạy nền (xem tail của update) — đánh dấu dirty thay vì
+        // rebuild tantivy index ngay trên UI thread sau mỗi mutation.
+        self.search_dirty = true;
         self.pending_save = true;
     }
 
@@ -785,6 +867,7 @@ impl BoardmarkApp {
 
     /// Thêm attachment vào đúng entity/form tương ứng với `target`.
     fn add_attachment_to_target(&mut self, target: &AttachmentTarget, att: Attachment) {
+        self.attachments_dirty = true;
         match target {
             AttachmentTarget::Card(id) => {
                 if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == id) {
@@ -822,6 +905,7 @@ impl BoardmarkApp {
 
     /// Xóa attachment khỏi entity/form tương ứng với `target`.
     fn remove_attachment_from_target(&mut self, target: &AttachmentTarget, att_id: &str) {
+        self.attachments_dirty = true;
         match target {
             AttachmentTarget::Card(id) => {
                 if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == id) {
@@ -862,6 +946,12 @@ impl BoardmarkApp {
     /// Đảm bảo mọi URL attachment đều có trong cache ảnh; tải những cái còn thiếu.
     /// Gọi ở cuối `update` để không bỏ sót attachment mới sync về.
     fn ensure_attachment_images_loaded(&mut self) -> Task<Message> {
+        // Chỉ scan khi attachment thay đổi — trước đây hàm này duyệt toàn bộ
+        // cards/notes/accounts/... sau MỌI message (kể cả mouse move).
+        if !self.attachments_dirty {
+            return Task::none();
+        }
+        self.attachments_dirty = false;
         let mut urls: Vec<String> = Vec::new();
         for card in &self.data.cards {
             urls.extend(card.attachments.iter().map(|a| a.url.clone()));
@@ -908,6 +998,47 @@ impl BoardmarkApp {
 
     pub fn lang(&self) -> Lang {
         Lang::from_code(&self.data.language)
+    }
+
+    /// Vị trí board đang mở trong `data.boards`: ưu tiên `active_board_id`,
+    /// fallback về board đầu tiên. Đọc lẫn ghi nhãn (label) đều đi qua index
+    /// này để hai đường không bao giờ lệch nhau.
+    fn active_board_index(&self) -> Option<usize> {
+        Some(
+            self.data
+                .boards
+                .iter()
+                .position(|b| b.id == self.active_board_id)
+                .unwrap_or(0),
+        )
+    }
+
+    fn active_board_mut(&mut self) -> Option<&mut Board> {
+        self.active_board_index()
+            .and_then(|i| self.data.boards.get_mut(i))
+    }
+
+    /// Nhãn (label) của board đang mở — App dùng đúng 1 board duy nhất.
+    pub fn board_labels(&self) -> &[BoardLabel] {
+        self.active_board_index()
+            .and_then(|i| self.data.boards.get(i))
+            .map(|b| b.labels.as_slice())
+            .unwrap_or(&[])
+    }
+
+    /// Tra thẻ theo id: ưu tiên thẻ custom của board, fallback về
+    /// BOARD_LABELS cho dữ liệu cũ chưa migrate. Trả về (tên, màu hex).
+    pub fn resolve_label(&self, id: &str) -> Option<(String, String)> {
+        if let Some(l) = self.board_labels().iter().find(|l| l.id == id) {
+            return Some((l.name.clone(), l.color.clone()));
+        }
+        crate::models::kanban::find_label(id)
+            .map(|d| (d.name.to_string(), d.color.to_string()))
+    }
+
+    /// Màu kế tiếp trong bảng màu thẻ — dùng khi mở form thêm thẻ mới.
+    fn next_label_color(&self) -> String {
+        LABEL_COLORS[self.board_labels().len() % LABEL_COLORS.len()].to_string()
     }
 
     fn open_card_detail(&mut self, card_id: &str) {
@@ -1312,6 +1443,21 @@ impl BoardmarkApp {
                             ..Default::default()
                         };
                     }
+                    ActiveModal::LabelManager => {
+                        self.label_name_input.clear();
+                        self.label_color_input = self.next_label_color();
+                    }
+                    ActiveModal::LabelForm(id) => {
+                        let found = self
+                            .board_labels()
+                            .iter()
+                            .find(|l| &l.id == id)
+                            .map(|l| (l.name.clone(), l.color.clone()));
+                        if let Some((name, color)) = found {
+                            self.label_name_input = name;
+                            self.label_color_input = color;
+                        }
+                    }
                     ActiveModal::CommandPalette => {
                         self.command_query.clear();
                     }
@@ -1565,13 +1711,20 @@ impl BoardmarkApp {
             Message::ToggleCardLabel(label_id) => {
                 if let ActiveModal::CardDetail(ref card_id) = self.active_modal {
                     if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == card_id) {
+                        let mut changed = false;
                         if let Some(pos) = card.label_ids.iter().position(|l| l == &label_id) {
                             card.label_ids.remove(pos);
-                        } else if card.label_ids.len() < 8 {
+                            changed = true;
+                        } else if card.label_ids.len() < LABEL_COLORS.len() {
+                            // Giới hạn số nhãn mỗi card theo kích thước bảng màu
+                            // để hàng chip không dài vô hạn trên card board.
                             card.label_ids.push(label_id);
+                            changed = true;
                         }
-                        card.updated_at = Utc::now().timestamp();
-                        self.save();
+                        if changed {
+                            card.updated_at = Utc::now().timestamp();
+                            self.save();
+                        }
                     }
                 }
             }
@@ -1731,6 +1884,67 @@ impl BoardmarkApp {
                     self.active_modal = ActiveModal::None;
                     self.save();
                 }
+            }
+
+            // Label Manager (nhãn của board)
+            Message::OpenLabelManager => {
+                return self.update(Message::OpenModal(ActiveModal::LabelManager));
+            }
+            Message::NewLabelNameChanged(v) => self.label_name_input = v,
+            Message::NewLabelColorChanged(v) => self.label_color_input = v,
+            Message::AddLabel => {
+                let name = self.label_name_input.trim().to_string();
+                if !name.is_empty() {
+                    let label = BoardLabel {
+                        id: Uuid::new_v4().to_string(),
+                        name,
+                        color: self.label_color_input.clone(),
+                    };
+                    if let Some(b) = self.active_board_mut() {
+                        b.labels.push(label);
+                        b.updated_at = Utc::now().timestamp();
+                    }
+                    self.label_name_input.clear();
+                    self.label_color_input = self.next_label_color();
+                    self.save();
+                }
+            }
+            Message::EditLabel(id) => {
+                return self.update(Message::OpenModal(ActiveModal::LabelForm(id)));
+            }
+            Message::SaveLabel => {
+                let name = self.label_name_input.trim().to_string();
+                let color = self.label_color_input.clone();
+                if !name.is_empty() {
+                    if let ActiveModal::LabelForm(id) = &self.active_modal {
+                        let id = id.clone();
+                        if let Some(b) = self.active_board_mut() {
+                            if let Some(l) = b.labels.iter_mut().find(|l| l.id == id) {
+                                l.name = name;
+                                l.color = color;
+                            }
+                            b.updated_at = Utc::now().timestamp();
+                        }
+                    }
+                    self.active_modal = ActiveModal::LabelManager;
+                    self.save();
+                }
+            }
+            Message::DeleteLabel(id) => {
+                if let Some(b) = self.active_board_mut() {
+                    b.labels.retain(|l| l.id != id);
+                    b.updated_at = Utc::now().timestamp();
+                }
+                for card in &mut self.data.cards {
+                    if let Some(pos) = card.label_ids.iter().position(|l| l == &id) {
+                        card.label_ids.remove(pos);
+                        card.updated_at = Utc::now().timestamp();
+                    }
+                }
+                if matches!(self.active_modal, ActiveModal::LabelForm(ref lid) if *lid == id) {
+                    self.active_modal = ActiveModal::LabelManager;
+                }
+                self.save();
             }
 
             // Project Modal
@@ -2127,6 +2341,8 @@ impl BoardmarkApp {
                             ActiveModal::ContactForm(_) => Some(Message::SaveContact),
                             ActiveModal::AccountForm(_) => Some(Message::SaveAccount),
                             ActiveModal::AccountTypeForm(_) => Some(Message::SaveAccountType),
+                            ActiveModal::LabelForm(_) => Some(Message::SaveLabel),
+                            ActiveModal::LabelManager => Some(Message::AddLabel),
                             _ => None,
                         };
                         if let Some(m) = submit {
@@ -2160,11 +2376,19 @@ impl BoardmarkApp {
                 self.sync_busy = false;
                 normalize_single_board(&mut remote_data);
                 storage::ensure_account_types(&mut remote_data);
+                storage::ensure_board_labels(&mut remote_data);
                 // dark_mode/language are device-local prefs, not sync items.
                 remote_data.dark_mode = self.data.dark_mode;
                 remote_data.language = self.data.language.clone();
                 self.data = remote_data;
-                self.search_engine.reindex(&self.data);
+                // Reindex + rescan ảnh chạy nền qua dirty flags trong tail.
+                self.search_dirty = true;
+                self.attachments_dirty = true;
+                // Nếu còn mutation chưa flush (debounce), push lại state sau
+                // merge để không mất thay đổi local.
+                if self.pending_save {
+                    self.pending_turso_data = Some(self.data.clone());
+                }
                 self.sync_status = Some(SyncStatus {
                     kind: SyncKind::Info,
                     text: i18n::tr(self.lang(), "Synced with Turso"),
@@ -2729,6 +2953,23 @@ impl BoardmarkApp {
                 let _ = open::that(url);
             }
 
+            // Performance: debounce save + reindex nền
+            Message::SaveDebounceElapsed => {
+                self.save_debounce_armed = false;
+                if self.pending_save {
+                    self.pending_save = false;
+                    // Clone data tại đây (1 lần/burst) thay vì mỗi mutation.
+                    self.pending_turso_data = Some(self.data.clone());
+                }
+            }
+            Message::SearchReindexed(engine) => {
+                self.search_engine = engine;
+                self.search_running = false;
+            }
+            Message::ShowMoreListCards(list_id) => {
+                *self.list_card_limits.entry(list_id).or_insert(100) += 100;
+            }
+
             // Attachments (Catbox uploads)
             Message::PickAttachments(target) => {
                 return Task::perform(
@@ -2786,8 +3027,13 @@ impl BoardmarkApp {
             Message::AttachmentImageLoaded(url, result) => {
                 match result {
                     Ok(bytes) => {
-                        self.attachment_images
-                            .insert(url, AttachmentImageState::Ready(bytes));
+                        // Handle là Arc — clone rẻ, iced giữ nguyên texture id.
+                        self.attachment_images.insert(
+                            url,
+                            AttachmentImageState::Ready(
+                                iced::widget::image::Handle::from_bytes(bytes),
+                            ),
+                        );
                     }
                     Err(_) => {
                         self.attachment_images
@@ -2795,12 +3041,33 @@ impl BoardmarkApp {
                     }
                 }
             }
-            Message::OpenAttachmentViewer(atts, idx) => {
+            Message::OpenAttachmentViewer(target, atts, idx) => {
                 if !atts.is_empty() {
                     self.lightbox = Some(LightboxState {
                         index: idx.min(atts.len() - 1),
                         attachments: atts,
+                        target,
                     });
+                }
+            }
+            Message::DeleteViewerAttachment => {
+                let current = self.lightbox.as_ref().and_then(|lb| {
+                    lb.attachments
+                        .get(lb.index)
+                        .map(|a| (lb.target.clone(), a.id.clone()))
+                });
+                if let Some((target, att_id)) = current {
+                    self.remove_attachment_from_target(&target, &att_id);
+                    // Cập nhật snapshot trong lightbox: bỏ ảnh vừa xóa,
+                    // đóng lightbox nếu không còn ảnh nào.
+                    if let Some(lb) = &mut self.lightbox {
+                        lb.attachments.remove(lb.index);
+                        if lb.attachments.is_empty() {
+                            self.lightbox = None;
+                        } else {
+                            lb.index = lb.index.min(lb.attachments.len() - 1);
+                        }
+                    }
                 }
             }
             Message::AttachmentViewerPrev => {
@@ -2820,22 +3087,51 @@ impl BoardmarkApp {
                 }
             }
             Message::CloseAttachmentViewer => self.lightbox = None,
-            Message::AttachmentViewerInteract => {}
+            Message::AttachmentViewerInteract | Message::ModalInteract => {}
         }
         let mut tasks = Vec::new();
-        if self.pending_save {
-            self.pending_save = false;
+
+        // Debounce save_to_turso: gom burst mutation (gõ phím, kéo thả) thành
+        // 1 lần clone+serialize+push sau 400ms yên tĩnh, thay vì mỗi message.
+        if self.pending_save && !self.save_debounce_armed {
+            self.save_debounce_armed = true;
+            tasks.push(Task::perform(
+                async {
+                    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                },
+                |_| Message::SaveDebounceElapsed,
+            ));
+        }
+        if let Some(data) = self.pending_turso_data.take() {
             self.sync_busy = true;
             self.sync_status = Some(SyncStatus {
                 kind: SyncKind::Warning,
                 text: i18n::tr(self.lang(), "Saving changes…"),
             });
-            let data = self.data.clone();
             tasks.push(Task::perform(
                 storage::save_to_turso(data),
                 Message::TursoSaved,
             ));
         }
+
+        // Reindex tantivy trên thread nền — trước đây rebuild toàn bộ index
+        // đồng bộ trên UI thread sau mỗi mutation.
+        if self.search_dirty && !self.search_running && !self.drag_active {
+            self.search_running = true;
+            // Clear ngay khi spawn — mutation trong lúc reindex sẽ set lại
+            // dirty qua save() và trigger thêm một lượt sau.
+            self.search_dirty = false;
+            let data = self.data.clone();
+            tasks.push(Task::perform(
+                async move {
+                    let mut engine = SearchEngine::new();
+                    engine.reindex(&data);
+                    SharedSearchEngine::new(engine)
+                },
+                Message::SearchReindexed,
+            ));
+        }
+
         tasks.push(self.ensure_attachment_images_loaded());
         Task::batch(tasks)
     }
@@ -2847,6 +3143,14 @@ impl BoardmarkApp {
         } else {
             Some(self.search_engine.search(q))
         };
+        // Set list archived một lần thay vì scan lists cho mỗi card mỗi frame.
+        let archived_lists: std::collections::HashSet<&str> = self
+            .data
+            .lists
+            .iter()
+            .filter(|l| l.archived)
+            .map(|l| l.id.as_str())
+            .collect();
         self.data
             .cards
             .iter()
@@ -2858,12 +3162,7 @@ impl BoardmarkApp {
                     return false;
                 }
                 // Cards inside an archived list are hidden along with it.
-                if self
-                    .data
-                    .lists
-                    .iter()
-                    .any(|l| l.id == c.list_id && l.archived)
-                {
+                if archived_lists.contains(c.list_id.as_str()) {
                     return false;
                 }
                 if let Some(r) = &results {

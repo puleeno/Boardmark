@@ -97,6 +97,13 @@ pub struct Board {
     pub starred: bool,
     pub archived: bool,
     pub position: i64,
+    /// Nhãn (label) do user tự quản lý cho board này.
+    #[serde(default)]
+    pub labels: Vec<BoardLabel>,
+    /// Đã seed bộ nhãn mặc định lần đầu chưa — cờ này tách "board cũ chưa
+    /// migrate" khỏi "user đã xóa hết nhãn", để seed không chạy lại.
+    #[serde(default)]
+    pub labels_seeded: bool,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -165,6 +172,14 @@ pub struct CardComment {
     pub updated_at: i64,
 }
 
+/// Nhãn (label) gắn vào card — user tự tạo/sửa/xóa qua Label Manager.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BoardLabel {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct LabelDefinition {
     pub id: &'static str,
@@ -185,6 +200,25 @@ pub const BOARD_LABELS: &[LabelDefinition] = &[
 
 pub fn find_label(id: &str) -> Option<&'static LabelDefinition> {
     BOARD_LABELS.iter().find(|l| l.id == id)
+}
+
+/// Bảng màu cho thẻ custom — lấy từ màu của BOARD_LABELS.
+pub const LABEL_COLORS: &[&str] = &[
+    "#0F766E", "#1D4ED8", "#4338CA", "#B45309",
+    "#15803D", "#BE123C", "#475569", "#0369A1",
+];
+
+/// Board cũ chưa có thẻ riêng nào thì seed từ BOARD_LABELS hardcode
+/// để các card đang gắn label id (design, qa, ...) vẫn hiển thị đúng.
+pub fn default_board_labels() -> Vec<BoardLabel> {
+    BOARD_LABELS
+        .iter()
+        .map(|l| BoardLabel {
+            id: l.id.to_string(),
+            name: l.name.to_string(),
+            color: l.color.to_string(),
+        })
+        .collect()
 }
 
 pub const BACKGROUND_PRESETS: &[(&str, &str, BackgroundType, &str, bool)] = &[

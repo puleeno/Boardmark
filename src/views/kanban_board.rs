@@ -6,8 +6,7 @@ use iced::{Alignment, Color, Element, Length};
 use crate::app::{ActiveModal, BoardmarkApp, Message};
 use crate::i18n;
 use crate::models::kanban::{
-    find_label, get_due_state, BackgroundType, BoardCard,
-    CardPriority, DueState, ViewMode,
+    get_due_state, BackgroundType, BoardCard, CardPriority, DueState, ViewMode,
 };
 use crate::theme;
 
@@ -81,6 +80,18 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     .padding([7, 12])
     .on_press(Message::OpenModal(ActiveModal::ArchivedCards));
 
+    let labels_btn = button(
+        row![
+            crate::icons::tags(13.0, theme::text_secondary()),
+            text(i18n::tr(lang, "Tags")).size(12).color(theme::text_secondary()),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    )
+    .style(theme::ghost_button)
+    .padding([7, 12])
+    .on_press(Message::OpenLabelManager);
+
     let settings_btn = button(
         row![
             crate::icons::settings(14.0, theme::text_secondary()),
@@ -105,6 +116,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         search,
         view_toggle,
         archive_btn,
+        labels_btn,
         settings_btn,
     ]
     .spacing(12)
@@ -171,9 +183,33 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .spacing(6)
         .align_y(Alignment::Center);
 
+        // Cap số card render mỗi cột — list hàng nghìn card vẫn scroll mượt;
+        // "Show more" tăng dần theo list_card_limits.
+        let limit = app
+            .list_card_limits
+            .get(&list.id)
+            .copied()
+            .unwrap_or(100);
+        let total = cards.len();
+        let visible = &cards[..total.min(limit)];
+
         let mut cards_col = column![].spacing(10);
-        for card in cards {
+        for &card in visible {
             cards_col = cards_col.push(view_card_item(app, card));
+        }
+        if total > limit {
+            let remaining = total - limit;
+            cards_col = cards_col.push(
+                button(
+                    text(i18n::trf(lang, "Show {0} more", &[&remaining.to_string()]))
+                        .size(12)
+                        .color(theme::accent_text()),
+                )
+                .style(theme::ghost_button)
+                .width(Length::Fill)
+                .padding([8, 12])
+                .on_press(Message::ShowMoreListCards(list.id.clone())),
+            );
         }
 
         let add_card_area: Element<'_, Message> =
@@ -423,10 +459,10 @@ fn card_visual<'a>(
     if !card.label_ids.is_empty() {
         let mut labels_row = row![].spacing(5);
         for lid in &card.label_ids {
-            if let Some(def) = find_label(lid) {
-                let lc = theme::hex_to_color(def.color);
+            if let Some((name, color)) = app.resolve_label(lid) {
+                let lc = theme::hex_to_color(&color);
                 labels_row = labels_row.push(
-                    container(text(i18n::tr(lang, def.name)).size(10).color(Color::WHITE))
+                    container(text(i18n::tr(lang, &name)).size(10).color(Color::WHITE))
                         .padding([2, 7])
                         .style(theme::pill_badge(lc, Color::WHITE)),
                 );
@@ -532,10 +568,9 @@ fn card_visual<'a>(
         .attachments
         .first()
         .and_then(|a| match app.attachment_images.get(&a.url) {
-            Some(crate::app::AttachmentImageState::Ready(bytes)) => {
-                let handle = iced::widget::image::Handle::from_bytes(bytes.clone());
+            Some(crate::app::AttachmentImageState::Ready(handle)) => {
                 Some(
-                    iced::widget::image::Image::new(handle)
+                    iced::widget::image::Image::new(handle.clone())
                         .width(Length::Fill)
                         .height(Length::Fixed(110.0))
                         .content_fit(iced::ContentFit::Cover)

@@ -257,12 +257,19 @@ fn view_bookmark_card<'a>(
     );
     for t in &bm.tags {
         tags_row = tags_row.push(
-            container(text(format!("#{}", t)).size(10).color(theme::text_secondary()))
-                .padding([2, 8])
-                .style(theme::pill_badge(
-                    theme::surface_strong(),
-                    theme::text_secondary(),
-                )),
+            container(
+                row![
+                    crate::icons::tag(10.0, theme::text_secondary()),
+                    text(t).size(10).color(theme::text_secondary()),
+                ]
+                .spacing(4)
+                .align_y(Alignment::Center),
+            )
+            .padding([2, 8])
+            .style(theme::pill_badge(
+                theme::surface_strong(),
+                theme::text_secondary(),
+            )),
         );
     }
 

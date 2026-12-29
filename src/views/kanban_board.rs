@@ -6,7 +6,7 @@ use iced::{Alignment, Color, Element, Length};
 use crate::app::{ActiveModal, BoardmarkApp, Message};
 use crate::i18n;
 use crate::models::kanban::{
-    get_due_state, BackgroundType, BoardCard, CardPriority, DueState, ViewMode,
+    get_due_state, BackgroundType, BoardCard, BoardList, CardPriority, DueState, ViewMode,
 };
 use crate::theme;
 
@@ -162,7 +162,23 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             format!("{}", cards.len())
         };
 
+        let list_dragging = app.drag_list_id.as_deref() == Some(list.id.as_str());
+        let handle = mouse_area(
+            container(crate::icons::grip(
+                14.0,
+                if list_dragging {
+                    theme::accent()
+                } else {
+                    theme::text_muted()
+                },
+            ))
+            .width(Length::Fixed(28.0))
+            .height(Length::Fixed(28.0)),
+        )
+        .on_press(Message::ListPress(list.id.clone()));
+
         let list_header = row![
+            handle,
             text(&list.title).size(14).color(theme::text_primary()),
             iced::widget::horizontal_space(),
             container(text(count_label).size(11).color(theme::text_secondary()))
@@ -253,33 +269,54 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
 
 
         let is_drop_target = app.drag_hover_list.as_deref() == Some(list.id.as_str());
-        let col_box = container(
-            column![
-                list_header,
-                scrollable(cards_col)
-                    .style(theme::scrollable)
-                    .height(Length::Shrink),
-                add_card_area,
-            ]
-            .spacing(14)
-            .padding(14),
+        let list_target = app.drag_list_id.is_some()
+            && !list_dragging
+            && app.list_hover.as_ref().map(|(id, _)| id.as_str()) == Some(list.id.as_str());
+        let col_header = container(list_header)
+            .width(Length::Fixed(316.0))
+            .padding(14);
+        let col_body = mouse_area(
+            container(
+                column![
+                    scrollable(cards_col).style(theme::scrollable).height(Length::Shrink),
+                    add_card_area,
+                ]
+                .spacing(14)
+                .padding(14),
+            )
+            .width(Length::Fixed(316.0))
+            .style(move |_t| {
+                let mut s = theme::column_surface(_t);
+                if list_target {
+                    s.border.color = theme::accent();
+                    s.border.width = 2.0;
+                } else if is_drop_target {
+                    s.border.color = theme::accent();
+                    s.border.width = 2.0;
+                }
+                s
+            }),
         )
-        .width(Length::Fixed(316.0))
-        .style(move |_t| {
-            let mut s = theme::column_surface(_t);
-            if is_drop_target {
-                s.border.color = theme::accent();
-                s.border.width = 2.0;
-            }
-            s
-        });
-
-        cols_row = cols_row.push(
-            mouse_area(col_box)
-                .on_enter(Message::ListDragEnter(list.id.clone()))
-                .on_exit(Message::ListDragExit)
-                .on_release(Message::ColumnRelease(list.id.clone())),
-        );
+        .on_enter(Message::ListDragEnter(list.id.clone()))
+        .on_exit(Message::ListDragExit)
+        .on_release(Message::ColumnRelease(list.id.clone()))
+        .on_move(|p| Message::ListColumnMove(list.id.clone(), p.x));
+        let col_box = container(column![col_header, col_body].spacing(0))
+            .width(Length::Fixed(316.0))
+            .style(|_t| container::Style {
+                background: None,
+                border: iced::Border {
+                    color: theme::border(),
+                    width: 0.0,
+                    radius: 0.0.into(),
+                },
+                ..Default::default()
+            });
+        let col_full = mouse_area(col_box)
+            .on_enter(Message::ListDragEnter(list.id.clone()))
+            .on_exit(Message::ListDragExit)
+            .on_move(|p| Message::ListColumnMove(list.id.clone(), p.x));
+        cols_row = cols_row.push(col_full);
     }
 
     // Add List column
@@ -340,26 +377,36 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .width(Length::Fill)
         .height(Length::Fill);
 
-    // Floating drag ghost: a copy of the dragged card that follows the cursor.
-    let ghost_layer: Element<'_, Message> = match (
-        app.drag_card_id.as_ref(),
-        app.drag_cursor,
-    ) {
+    // Floating drag ghost: a copy of the dragged card/list that follows the cursor.
+    let card_ghost: Element<'_, Message> = match (app.drag_card_id.as_ref(), app.drag_cursor) {
         (Some(card_id), Some(cursor)) if app.drag_active => {
             if let Some(card) = app.data.cards.iter().find(|c| &c.id == card_id) {
                 // Center the ghost horizontally on the cursor, slightly above it.
                 let pos = iced::Point::new(cursor.x - 144.0, cursor.y - 28.0);
-                crate::float_layer::FloatAt::new(
-                    pos,
-                    288.0,
-                    card_visual(app, card, true),
-                )
-                .into()
+                crate::float_layer::FloatAt::new(pos, 288.0, card_visual(app, card, true)).into()
             } else {
                 container(text("")).into()
             }
         }
         _ => container(text("")).into(),
+    };
+
+    let list_ghost: Element<'_, Message> = match (app.drag_list_id.as_ref(), app.drag_cursor) {
+        (Some(list_id), Some(cursor)) if app.drag_list_moved => {
+            if let Some(list) = app.data.lists.iter().find(|l| &l.id == list_id) {
+                let pos = iced::Point::new(cursor.x - 158.0, cursor.y - 30.0);
+                crate::float_layer::FloatAt::new(pos, 316.0, list_ghost_visual(app, list)).into()
+            } else {
+                container(text("")).into()
+            }
+        }
+        _ => container(text("")).into(),
+    };
+
+    let ghost_layer: Element<'_, Message> = if app.drag_active || app.drag_list_moved {
+        stack![card_ghost, list_ghost].into()
+    } else {
+        container(text("")).into()
     };
 
     // Track the cursor continuously so CardPress can tell a click from a drag.
@@ -430,6 +477,49 @@ fn drop_zone<'a>(card_id: &str, top: bool) -> Element<'a, Message> {
     .width(Length::Fill)
     .height(Length::FillPortion(1))
     .into()
+}
+
+fn list_ghost_visual<'a>(app: &'a BoardmarkApp, list: &'a BoardList) -> Element<'a, Message> {
+    let card_count = app.data.cards.iter().filter(|c| c.list_id == list.id).count();
+    let count_label = if list.wip_limit > 0 {
+        format!("{}/{}", card_count, list.wip_limit)
+    } else {
+        card_count.to_string()
+    };
+    let header = row![
+        container(crate::icons::grip(14.0, theme::text_muted()))
+            .width(Length::Fixed(24.0))
+            .height(Length::Fixed(24.0)),
+        text(&list.title).size(14).color(theme::text_primary()),
+        iced::widget::horizontal_space(),
+        container(text(count_label).size(11).color(theme::text_secondary()))
+            .padding([2, 9])
+            .style(theme::pill_badge(
+                theme::surface_strong(),
+                theme::text_secondary(),
+            )),
+    ]
+    .spacing(6)
+    .align_y(Alignment::Center);
+
+    container(header)
+        .width(Length::Fixed(316.0))
+        .padding(14)
+        .style(|_t| container::Style {
+            background: Some(iced::Background::Color(theme::fill(0.98))),
+            border: iced::Border {
+                color: theme::accent(),
+                width: 2.0,
+                radius: 13.0.into(),
+            },
+            shadow: iced::Shadow {
+                color: Color::from_rgba8(0, 0, 0, 0.35),
+                offset: iced::Vector::new(0.0, 4.0),
+                blur_radius: 12.0,
+            },
+            ..Default::default()
+        })
+        .into()
 }
 
 fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a, Message> {

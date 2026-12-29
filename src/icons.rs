@@ -233,6 +233,15 @@ pub fn pencil(size: f32, color: Color) -> Svg<'static> {
     )
 }
 
+/// Drag handle / six-dot grip.
+pub fn grip(size: f32, color: Color) -> Svg<'static> {
+    make_svg(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6" fill="currentColor"/><circle cx="9" cy="12" r="1.6" fill="currentColor"/><circle cx="9" cy="18" r="1.6" fill="currentColor"/><circle cx="15" cy="6" r="1.6" fill="currentColor"/><circle cx="15" cy="12" r="1.6" fill="currentColor"/><circle cx="15" cy="18" r="1.6" fill="currentColor"/></svg>"#,
+        size,
+        color,
+    )
+}
+
 /// Key / password icon (Lucide key-round).
 pub fn key(size: f32, color: Color) -> Svg<'static> {
     make_svg(

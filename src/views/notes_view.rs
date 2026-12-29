@@ -1,5 +1,5 @@
 use iced::widget::{
-    button, column, container, mouse_area, row, scrollable, text, text_editor, text_input,
+    button, column, container, mouse_area, row, scrollable, text, text_input,
 };
 use iced::{Alignment, Color, Element, Length};
 
@@ -75,12 +75,16 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             .spacing(8)
             .align_y(Alignment::Center);
 
-            let editor = text_editor(&app.note_content_input)
-                .placeholder(i18n::tr(lang, "Write your note here..."))
-                .on_action(Message::NoteContentAction)
-                .style(theme::editor)
-                .height(Length::Fill)
-                .padding(16);
+            let editor = crate::views::markdown_view::editor(
+                &app.note_content_input,
+                &app.note_md_items,
+                Message::NoteContentAction,
+                Message::SetNotePreview,
+                app.note_preview,
+                lang,
+                i18n::tr(lang, "Write your note here..."),
+                Length::Fill,
+            );
 
             // Checklist của ghi chú
             let mut note_items: Vec<_> = note.checklist.iter().collect();

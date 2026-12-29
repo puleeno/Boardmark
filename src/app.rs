@@ -321,7 +321,9 @@ pub struct BoardmarkApp {
 
     // Card Detail Modal inputs
     pub card_title_input: String,
-    pub card_desc_input: String,
+    pub card_desc_editor: text_editor::Content,
+    pub card_desc_preview: bool,
+    pub card_desc_md_items: Vec<iced::widget::markdown::Item>,
     pub card_due_input: String,
     pub card_assignee_input: String,
     pub new_checklist_text: String,
@@ -332,15 +334,22 @@ pub struct BoardmarkApp {
 
     // Board Modal inputs
     pub board_title_input: String,
-    pub board_desc_input: String,
+    pub board_desc_editor: text_editor::Content,
+    pub board_desc_preview: bool,
+    pub board_desc_md_items: Vec<iced::widget::markdown::Item>,
     pub board_bg_type: BackgroundType,
     pub board_bg_value: String,
 
     // Project Modal inputs
     pub project_name_input: String,
-    pub project_desc_input: String,
+    pub project_desc_editor: text_editor::Content,
+    pub project_desc_preview: bool,
+    pub project_desc_md_items: Vec<iced::widget::markdown::Item>,
     pub project_color_input: String,
     pub project_tags_input: String,
+    pub account_notes_editor: text_editor::Content,
+    pub account_notes_preview: bool,
+    pub account_notes_md_items: Vec<iced::widget::markdown::Item>,
 
     // Label Manager inputs (thêm mới trong modal quản lý + sửa trong form)
     pub label_name_input: String,
@@ -400,6 +409,8 @@ pub struct BoardmarkApp {
     pub note_search: String,
     pub note_title_input: String,
     pub note_content_input: text_editor::Content,
+    pub note_preview: bool,
+    pub note_md_items: Vec<iced::widget::markdown::Item>,
     pub note_checklist_text: String,
 
     // Contacts
@@ -522,7 +533,8 @@ pub enum Message {
 
     // Card Detail Modal
     CardTitleChanged(String),
-    CardDescChanged(String),
+    CardDescAction(text_editor::Action),
+    SetCardDescPreview(bool),
     CardDueChanged(String),
     CardAssigneeChanged(String),
     CardPriorityChanged(CardPriority),
@@ -540,7 +552,8 @@ pub enum Message {
 
     // Board Modal
     BoardTitleChanged(String),
-    BoardDescChanged(String),
+    BoardDescAction(text_editor::Action),
+    SetBoardDescPreview(bool),
     BoardBgSelected(BackgroundType, String),
     PickBoardBackground,
     BoardBackgroundFilePicked(Option<String>),
@@ -557,7 +570,8 @@ pub enum Message {
 
     // Project Modal
     ProjectNameChanged(String),
-    ProjectDescChanged(String),
+    ProjectDescAction(text_editor::Action),
+    SetProjectDescPreview(bool),
     ProjectColorChanged(String),
     ProjectTagsChanged(String),
     SaveProject,
@@ -628,6 +642,10 @@ pub enum Message {
     NoteSearchChanged(String),
     NoteTitleChanged(String),
     NoteContentAction(text_editor::Action),
+    SetNotePreview(bool),
+    MarkdownLink(String),
+    AccountNotesAction(text_editor::Action),
+    SetAccountNotesPreview(bool),
     NoteChecklistTextChanged(String),
     AddNoteChecklistItem,
     ToggleNoteChecklistItem(String),
@@ -712,7 +730,9 @@ impl BoardmarkApp {
             list_wip_input: String::new(),
 
             card_title_input: String::new(),
-            card_desc_input: String::new(),
+            card_desc_editor: text_editor::Content::new(),
+            card_desc_preview: false,
+            card_desc_md_items: Vec::new(),
             card_due_input: String::new(),
             card_assignee_input: String::new(),
             new_checklist_text: String::new(),
@@ -721,14 +741,21 @@ impl BoardmarkApp {
             card_dd_query: String::new(),
 
             board_title_input: String::new(),
-            board_desc_input: String::new(),
+            board_desc_editor: text_editor::Content::new(),
+            board_desc_preview: false,
+            board_desc_md_items: Vec::new(),
             board_bg_type: BackgroundType::Image,
             board_bg_value: "assets/images/board_cover_mountain_mist_1798332410293.jpg".to_string(),
 
             project_name_input: String::new(),
-            project_desc_input: String::new(),
+            project_desc_editor: text_editor::Content::new(),
+            project_desc_preview: false,
+            project_desc_md_items: Vec::new(),
             project_color_input: PROJECT_COLORS[0].to_string(),
             project_tags_input: String::new(),
+            account_notes_editor: text_editor::Content::new(),
+            account_notes_preview: false,
+            account_notes_md_items: Vec::new(),
 
             label_name_input: String::new(),
             label_color_input: LABEL_COLORS[0].to_string(),
@@ -779,6 +806,8 @@ impl BoardmarkApp {
             note_search: String::new(),
             note_title_input: String::new(),
             note_content_input: text_editor::Content::new(),
+            note_preview: false,
+            note_md_items: Vec::new(),
             note_checklist_text: String::new(),
 
             contact_query: String::new(),
@@ -1066,7 +1095,10 @@ impl BoardmarkApp {
     fn open_card_detail(&mut self, card_id: &str) {
         if let Some(card) = self.data.cards.iter().find(|c| c.id == card_id) {
             self.card_title_input = card.title.clone();
-            self.card_desc_input = card.description.clone();
+            self.card_desc_editor = text_editor::Content::with_text(&card.description);
+            self.card_desc_preview = false;
+            self.card_desc_md_items =
+                crate::views::markdown_view::parse_items(&card.description);
             self.card_due_input = card.due_date.clone();
             self.card_assignee_input = card.assignee_name.clone();
             self.new_checklist_text.clear();
@@ -1394,7 +1426,10 @@ impl BoardmarkApp {
                     ActiveModal::BoardSettings => {
                         if let Some(b) = self.data.boards.first() {
                             self.board_title_input = b.title.clone();
-                            self.board_desc_input = b.description.clone();
+                            self.board_desc_editor = text_editor::Content::with_text(&b.description);
+                            self.board_desc_preview = false;
+                            self.board_desc_md_items =
+                                crate::views::markdown_view::parse_items(&b.description);
                             self.board_bg_type = b.background_type;
                             self.board_bg_value = b.background_value.clone();
                         }
@@ -1439,14 +1474,19 @@ impl BoardmarkApp {
                     ActiveModal::ProjectForm(Some(id)) => {
                         if let Some(p) = self.data.projects.iter().find(|p| &p.id == id) {
                             self.project_name_input = p.name.clone();
-                            self.project_desc_input = p.description.clone();
+                            self.project_desc_editor = text_editor::Content::with_text(&p.description);
+                            self.project_desc_preview = false;
+                            self.project_desc_md_items =
+                                crate::views::markdown_view::parse_items(&p.description);
                             self.project_color_input = p.color.clone();
                             self.project_tags_input = p.tags.join(", ");
                         }
                     }
                     ActiveModal::ProjectForm(None) => {
                         self.project_name_input.clear();
-                        self.project_desc_input.clear();
+                        self.project_desc_editor = text_editor::Content::new();
+                        self.project_desc_md_items = Vec::new();
+                        self.project_desc_preview = false;
                         self.project_color_input = PROJECT_COLORS[0].to_string();
                         self.project_tags_input.clear();
                     }
@@ -1494,6 +1534,10 @@ impl BoardmarkApp {
                         if let Some(a) = self.data.accounts.iter().find(|a| &a.id == id) {
                             self.account_inputs = account_inputs_from(a);
                             self.account_inputs.form_token = id.clone();
+                            self.account_notes_editor = text_editor::Content::with_text(&a.notes);
+                            self.account_notes_preview = false;
+                            self.account_notes_md_items =
+                                crate::views::markdown_view::parse_items(&a.notes);
                         }
                     }
                     ActiveModal::AccountForm(None) => {
@@ -1507,6 +1551,9 @@ impl BoardmarkApp {
                             form_token: Uuid::new_v4().to_string(),
                             ..Default::default()
                         };
+                        self.account_notes_editor = text_editor::Content::new();
+                        self.account_notes_preview = false;
+                        self.account_notes_md_items = Vec::new();
                     }
                     ActiveModal::AccountTypeForm(Some(id)) => {
                         if let Some(t) = self.data.account_types.iter().find(|t| &t.id == id) {
@@ -1755,7 +1802,20 @@ impl BoardmarkApp {
 
             // Card Detail Modal
             Message::CardTitleChanged(v) => self.card_title_input = v,
-            Message::CardDescChanged(v) => self.card_desc_input = v,
+            Message::CardDescAction(action) => {
+                self.card_desc_editor.perform(action);
+                if self.card_desc_preview {
+                    let text = self.card_desc_editor.text();
+                    self.card_desc_md_items = crate::views::markdown_view::parse_items(&text);
+                }
+            }
+            Message::SetCardDescPreview(preview) => {
+                self.card_desc_preview = preview;
+                if preview {
+                    let text = self.card_desc_editor.text();
+                    self.card_desc_md_items = crate::views::markdown_view::parse_items(&text);
+                }
+            }
             Message::CardDueChanged(v) => self.card_due_input = v,
             Message::CardAssigneeChanged(v) => self.card_assignee_input = v,
             Message::CardPriorityChanged(p) => {
@@ -1816,7 +1876,7 @@ impl BoardmarkApp {
                         if !title.is_empty() {
                             card.title = title.to_string();
                         }
-                        card.description = self.card_desc_input.clone();
+                        card.description = self.card_desc_editor.text();
                         card.due_date = self.card_due_input.trim().to_string();
                         card.assignee_name = self.card_assignee_input.trim().to_string();
                         card.updated_at = Utc::now().timestamp();
@@ -1929,7 +1989,20 @@ impl BoardmarkApp {
 
             // Board Modal
             Message::BoardTitleChanged(v) => self.board_title_input = v,
-            Message::BoardDescChanged(v) => self.board_desc_input = v,
+            Message::BoardDescAction(action) => {
+                self.board_desc_editor.perform(action);
+                if self.board_desc_preview {
+                    let text = self.board_desc_editor.text();
+                    self.board_desc_md_items = crate::views::markdown_view::parse_items(&text);
+                }
+            }
+            Message::SetBoardDescPreview(preview) => {
+                self.board_desc_preview = preview;
+                if preview {
+                    let text = self.board_desc_editor.text();
+                    self.board_desc_md_items = crate::views::markdown_view::parse_items(&text);
+                }
+            }
             Message::BoardBgSelected(t, v) => {
                 self.board_bg_type = t;
                 self.board_bg_value = v;
@@ -1957,7 +2030,7 @@ impl BoardmarkApp {
                     let now = Utc::now().timestamp();
                     if let Some(b) = self.data.boards.first_mut() {
                         b.title = title;
-                        b.description = self.board_desc_input.clone();
+                        b.description = self.board_desc_editor.text();
                         b.background_type = self.board_bg_type;
                         b.background_value = self.board_bg_value.clone();
                         b.updated_at = now;
@@ -2030,7 +2103,34 @@ impl BoardmarkApp {
 
             // Project Modal
             Message::ProjectNameChanged(v) => self.project_name_input = v,
-            Message::ProjectDescChanged(v) => self.project_desc_input = v,
+            Message::ProjectDescAction(action) => {
+                self.project_desc_editor.perform(action);
+                if self.project_desc_preview {
+                    let text = self.project_desc_editor.text();
+                    self.project_desc_md_items = crate::views::markdown_view::parse_items(&text);
+                }
+            }
+            Message::SetProjectDescPreview(preview) => {
+                self.project_desc_preview = preview;
+                if preview {
+                    let text = self.project_desc_editor.text();
+                    self.project_desc_md_items = crate::views::markdown_view::parse_items(&text);
+                }
+            }
+            Message::AccountNotesAction(action) => {
+                self.account_notes_editor.perform(action);
+                if self.account_notes_preview {
+                    let text = self.account_notes_editor.text();
+                    self.account_notes_md_items = crate::views::markdown_view::parse_items(&text);
+                }
+            }
+            Message::SetAccountNotesPreview(preview) => {
+                self.account_notes_preview = preview;
+                if preview {
+                    let text = self.account_notes_editor.text();
+                    self.account_notes_md_items = crate::views::markdown_view::parse_items(&text);
+                }
+            }
             Message::ProjectColorChanged(v) => self.project_color_input = v,
             Message::ProjectTagsChanged(v) => self.project_tags_input = v,
             Message::SaveProject => {
@@ -2047,7 +2147,7 @@ impl BoardmarkApp {
                         ActiveModal::ProjectForm(Some(id)) => {
                             if let Some(p) = self.data.projects.iter_mut().find(|p| &p.id == id) {
                                 p.name = name;
-                                p.description = self.project_desc_input.clone();
+                                p.description = self.project_desc_editor.text();
                                 p.color = self.project_color_input.clone();
                                 p.tags = tags;
                                 p.updated_at = now;
@@ -2060,7 +2160,7 @@ impl BoardmarkApp {
                                 id: Uuid::new_v4().to_string(),
                                 owner_id: self.current_uid(),
                                 name,
-                                description: self.project_desc_input.clone(),
+                                description: self.project_desc_editor.text(),
                                 color: self.project_color_input.clone(),
                                 is_default: false,
                                 tags,
@@ -2695,7 +2795,9 @@ impl BoardmarkApp {
                 if let Some(note) = self.data.notes.iter().find(|n| n.id == id) {
                     self.active_note_id = Some(id);
                     self.note_title_input = note.title.clone();
-                    self.note_content_input = text_editor::Content::with_text(&note.content);
+                    let content = note.content.clone();
+                    self.note_md_items = crate::views::markdown_view::parse_items(&content);
+                    self.note_content_input = text_editor::Content::with_text(&content);
                 }
                 self.note_checklist_text.clear();
             }
@@ -2721,6 +2823,8 @@ impl BoardmarkApp {
                 self.active_note_id = Some(new_id);
                 self.note_title_input = i18n::tr(self.lang(), "New note title");
                 self.note_content_input = text_editor::Content::new();
+                self.note_md_items = Vec::new();
+                self.note_preview = false;
                 self.note_checklist_text.clear();
                 self.save();
             }
@@ -2749,6 +2853,18 @@ impl BoardmarkApp {
                             self.save();
                         }
                     }
+                }
+            }
+            Message::SetNotePreview(preview) => {
+                self.note_preview = preview;
+                if preview {
+                    let text = self.note_content_input.text();
+                    self.note_md_items = crate::views::markdown_view::parse_items(&text);
+                }
+            }
+            Message::MarkdownLink(url) => {
+                if url.starts_with("http://") || url.starts_with("https://") {
+                    let _ = open::that(url);
                 }
             }
             Message::NoteChecklistTextChanged(v) => self.note_checklist_text = v,
@@ -2998,7 +3114,7 @@ impl BoardmarkApp {
                                 a.sec_a3 = fields.3.clone();
                                 a.backup_codes = backup_blob.clone();
                                 a.login_code = fields.4.clone();
-                                a.notes = trimmed(&i.notes);
+                                a.notes = self.account_notes_editor.text().trim().to_string();
                                 a.attachments = i.attachments.clone();
                                 a.type_id = trimmed(&i.type_id);
                                 a.favorite = i.favorite;
@@ -3023,7 +3139,7 @@ impl BoardmarkApp {
                                 sec_a3: fields.3,
                                 backup_codes: backup_blob,
                                 login_code: fields.4,
-                                notes: trimmed(&i.notes),
+                                notes: self.account_notes_editor.text().trim().to_string(),
                                 attachments: i.attachments.clone(),
                                 type_id: trimmed(&i.type_id),
                                 favorite: i.favorite,

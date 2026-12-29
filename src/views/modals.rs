@@ -268,10 +268,15 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
 
     let desc_field = column![
         field_label(i18n::tr(lang, "Description")),
-        styled_input(
+        crate::views::markdown_view::editor(
+            &app.card_desc_editor,
+            &app.card_desc_md_items,
+            Message::CardDescAction,
+            Message::SetCardDescPreview,
+            app.card_desc_preview,
+            lang,
             i18n::tr(lang, "Add a detailed description..."),
-            &app.card_desc_input,
-            Message::CardDescChanged,
+            iced::Length::Fixed(160.0),
         ),
     ]
     .spacing(6);
@@ -811,7 +816,20 @@ fn view_account_form<'a>(
             .spacing(12),
         ]
         .spacing(10),
-        af("Notes", "Extra notes...", &i.notes, AccountField::Notes),
+        column![
+            field_label(i18n::tr(lang, "Notes")),
+            crate::views::markdown_view::editor(
+                &app.account_notes_editor,
+                &app.account_notes_md_items,
+                Message::AccountNotesAction,
+                Message::SetAccountNotesPreview,
+                app.account_notes_preview,
+                lang,
+                i18n::tr(lang, "Extra notes..."),
+                iced::Length::Fixed(140.0),
+            ),
+        ]
+        .spacing(6),
         crate::views::attachments::view(
             app,
             &AttachmentTarget::AccountForm(i.form_token.clone()),
@@ -1245,10 +1263,15 @@ fn view_board_modal(app: &BoardmarkApp) -> Element<'_, Message> {
         .spacing(6),
         column![
             field_label(i18n::tr(lang, "Board description")),
-            styled_input(
+            crate::views::markdown_view::editor(
+                &app.board_desc_editor,
+                &app.board_desc_md_items,
+                Message::BoardDescAction,
+                Message::SetBoardDescPreview,
+                app.board_desc_preview,
+                lang,
                 i18n::tr(lang, "Board description..."),
-                &app.board_desc_input,
-                Message::BoardDescChanged,
+                iced::Length::Fixed(140.0),
             ),
         ]
         .spacing(6),
@@ -1565,10 +1588,15 @@ fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> El
         .spacing(6),
         column![
             field_label(i18n::tr(lang, "Description")),
-            styled_input(
+            crate::views::markdown_view::editor(
+                &app.project_desc_editor,
+                &app.project_desc_md_items,
+                Message::ProjectDescAction,
+                Message::SetProjectDescPreview,
+                app.project_desc_preview,
+                lang,
                 i18n::tr(lang, "Project description..."),
-                &app.project_desc_input,
-                Message::ProjectDescChanged,
+                iced::Length::Fixed(140.0),
             ),
         ]
         .spacing(6),

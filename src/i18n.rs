@@ -159,6 +159,7 @@ fn vi(key: &str) -> Option<&'static str> {
         "Collections" => "Bộ sưu tập",
         "Open link" => "Mở liên kết",
         "Edit" => "Sửa",
+        "Preview" => "Xem trước",
         "Archive" => "Lưu trữ",
         "Restore" => "Khôi phục",
         "Tool / Web" => "Công cụ / Web",

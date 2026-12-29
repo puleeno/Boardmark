@@ -6,6 +6,7 @@ pub mod calendar_view;
 pub mod contacts_view;
 pub mod kanban_board;
 pub mod lightbox;
+pub mod markdown_view;
 pub mod modals;
 pub mod notes_view;
 pub mod projects_view;

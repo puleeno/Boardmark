@@ -5,7 +5,7 @@ edition = "2021"
 description = "Boardmark - Kanban Board, Bookmark Manager & Calendar built with Rust and Iced"
 
 [dependencies]
-iced = { version = "0.13", features = ["tokio", "image", "svg", "advanced"] }
+iced = { version = "0.13", features = ["tokio", "image", "svg", "advanced", "markdown"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }

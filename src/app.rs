@@ -1198,6 +1198,10 @@ impl BoardmarkApp {
                 list.updated_at = now;
             }
         }
+        log_drag(&format!(
+            "reorder_list after id={} ordered={:?}",
+            list_id, ordered
+        ));
         self.save();
     }
 

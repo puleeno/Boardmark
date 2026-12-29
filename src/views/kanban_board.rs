@@ -315,7 +315,12 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         let col_full = mouse_area(col_box)
             .on_enter(Message::ListDragEnter(list.id.clone()))
             .on_exit(Message::ListDragExit)
-            .on_move(|p| Message::ListColumnMove(list.id.clone(), p.x));
+            .on_move(|p| Message::ListColumnMove(list.id.clone(), p.x))
+            .interaction(if app.drag_active || app.drag_list_id.is_some() {
+                iced::mouse::Interaction::Grabbing
+            } else {
+                iced::mouse::Interaction::None
+            });
         cols_row = cols_row.push(col_full);
     }
 
@@ -415,7 +420,12 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
             .width(Length::Fill)
             .height(Length::Fill),
     )
-    .on_move(|p| Message::DragCursorMove(p));
+    .on_move(|p| Message::DragCursorMove(p))
+    .interaction(if app.drag_active || app.drag_list_id.is_some() {
+        iced::mouse::Interaction::Grabbing
+    } else {
+        iced::mouse::Interaction::None
+    });
 
     if let Some(b) = board {
         match b.background_type {
@@ -534,7 +544,11 @@ fn view_card_item<'a>(app: &'a BoardmarkApp, card: &'a BoardCard) -> Element<'a,
         .on_right_press(Message::OpenModal(ActiveModal::CardMenu(card.id.clone())))
         .on_enter(Message::CardHoverEnter(card.id.clone()))
         .on_exit(Message::CardHoverExit)
-        .interaction(iced::mouse::Interaction::Pointer)
+        .interaction(if app.drag_active || app.drag_list_id.is_some() {
+            iced::mouse::Interaction::Grabbing
+        } else {
+            iced::mouse::Interaction::Pointer
+        })
         .into()
 }
 

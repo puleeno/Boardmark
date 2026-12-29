@@ -79,6 +79,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                 &app.note_content_input,
                 &app.note_md_items,
                 Message::NoteContentAction,
+                Message::SetNoteFormat,
                 Message::SetNotePreview,
                 app.note_preview,
                 lang,

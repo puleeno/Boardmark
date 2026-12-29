@@ -646,6 +646,11 @@ pub enum Message {
     MarkdownLink(String),
     AccountNotesAction(text_editor::Action),
     SetAccountNotesPreview(bool),
+    SetNoteFormat(crate::views::markdown_view::FormatKind),
+    SetCardDescFormat(crate::views::markdown_view::FormatKind),
+    SetBoardDescFormat(crate::views::markdown_view::FormatKind),
+    SetProjectDescFormat(crate::views::markdown_view::FormatKind),
+    SetAccountNotesFormat(crate::views::markdown_view::FormatKind),
     NoteChecklistTextChanged(String),
     AddNoteChecklistItem,
     ToggleNoteChecklistItem(String),
@@ -2129,6 +2134,53 @@ impl BoardmarkApp {
                 if preview {
                     let text = self.account_notes_editor.text();
                     self.account_notes_md_items = crate::views::markdown_view::parse_items(&text);
+                }
+            }
+            Message::SetNoteFormat(kind) => {
+                let new_text =
+                    crate::views::markdown_view::apply_format(&self.note_content_input, kind);
+                self.note_content_input = text_editor::Content::with_text(&new_text);
+                if self.note_preview {
+                    self.note_md_items = crate::views::markdown_view::parse_items(&new_text);
+                }
+                if let Some(id) = &self.active_note_id {
+                    if let Some(note) = self.data.notes.iter_mut().find(|n| &n.id == id) {
+                        note.content = new_text.clone();
+                        note.updated_at = Utc::now().timestamp();
+                        self.save();
+                    }
+                }
+            }
+            Message::SetCardDescFormat(kind) => {
+                let new_text =
+                    crate::views::markdown_view::apply_format(&self.card_desc_editor, kind);
+                self.card_desc_editor = text_editor::Content::with_text(&new_text);
+                if self.card_desc_preview {
+                    self.card_desc_md_items = crate::views::markdown_view::parse_items(&new_text);
+                }
+            }
+            Message::SetBoardDescFormat(kind) => {
+                let new_text =
+                    crate::views::markdown_view::apply_format(&self.board_desc_editor, kind);
+                self.board_desc_editor = text_editor::Content::with_text(&new_text);
+                if self.board_desc_preview {
+                    self.board_desc_md_items = crate::views::markdown_view::parse_items(&new_text);
+                }
+            }
+            Message::SetProjectDescFormat(kind) => {
+                let new_text =
+                    crate::views::markdown_view::apply_format(&self.project_desc_editor, kind);
+                self.project_desc_editor = text_editor::Content::with_text(&new_text);
+                if self.project_desc_preview {
+                    self.project_desc_md_items = crate::views::markdown_view::parse_items(&new_text);
+                }
+            }
+            Message::SetAccountNotesFormat(kind) => {
+                let new_text =
+                    crate::views::markdown_view::apply_format(&self.account_notes_editor, kind);
+                self.account_notes_editor = text_editor::Content::with_text(&new_text);
+                if self.account_notes_preview {
+                    self.account_notes_md_items = crate::views::markdown_view::parse_items(&new_text);
                 }
             }
             Message::ProjectColorChanged(v) => self.project_color_input = v,

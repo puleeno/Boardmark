@@ -8,14 +8,71 @@ use crate::app::Message;
 use crate::i18n::{self, Lang};
 use crate::theme;
 
+#[derive(Debug, Clone, Copy)]
+pub enum FormatKind {
+    Bold,
+    Italic,
+    Strike,
+    Code,
+    H2,
+    Bullet,
+    Number,
+}
+
 pub fn parse_items(source: &str) -> Vec<markdown::Item> {
     markdown::parse(source).collect()
 }
 
+pub fn apply_format(content: &Content, kind: FormatKind) -> String {
+    let raw = content.text();
+    let text = raw.strip_suffix('\n').unwrap_or(&raw);
+    let selection = content.selection();
+    transform(text, selection.as_deref(), kind)
+}
+
+fn transform(text: &str, selection: Option<&str>, kind: FormatKind) -> String {
+    let base = selection.filter(|s| !s.is_empty()).unwrap_or(text);
+    let replaced = match kind {
+        FormatKind::Bold => format!("**{base}**"),
+        FormatKind::Italic => format!("*{base}*"),
+        FormatKind::Strike => format!("~~{base}~~"),
+        FormatKind::Code => format!("`{base}`"),
+        FormatKind::H2 => prefix_first_line(base, "## "),
+        FormatKind::Bullet => prefix_lines(base, "- "),
+        FormatKind::Number => prefix_lines(base, "1. "),
+    };
+    match text.find(base) {
+        Some(idx) => {
+            let mut out = String::new();
+            out.push_str(&text[..idx]);
+            out.push_str(&replaced);
+            out.push_str(&text[idx + base.len()..]);
+            out
+        }
+        None => replaced,
+    }
+}
+
+fn prefix_lines(text: &str, marker: &str) -> String {
+    text.lines()
+        .map(|line| format!("{marker}{line}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn prefix_first_line(text: &str, marker: &str) -> String {
+    match text.split_once('\n') {
+        Some((first, rest)) => format!("{marker}{first}\n{rest}"),
+        None => format!("{marker}{text}"),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn editor<'a>(
     content: &'a Content,
     items: &'a [markdown::Item],
     on_action: impl Fn(text_editor::Action) -> Message + 'a,
+    on_format: impl Fn(FormatKind) -> Message + 'a,
     set_mode: impl Fn(bool) -> Message + 'a,
     preview: bool,
     lang: Lang,
@@ -35,6 +92,39 @@ pub fn editor<'a>(
         .spacing(4)
         .align_y(iced::Alignment::Center);
 
+    let toolbar = row![
+        button(text("B").size(11))
+            .style(theme::ghost_button)
+            .padding([3, 7])
+            .on_press(on_format(FormatKind::Bold)),
+        button(text("I").size(11))
+            .style(theme::ghost_button)
+            .padding([3, 7])
+            .on_press(on_format(FormatKind::Italic)),
+        button(text("S").size(11))
+            .style(theme::ghost_button)
+            .padding([3, 7])
+            .on_press(on_format(FormatKind::Strike)),
+        button(text("<>").size(11))
+            .style(theme::ghost_button)
+            .padding([3, 7])
+            .on_press(on_format(FormatKind::Code)),
+        button(text("H").size(11))
+            .style(theme::ghost_button)
+            .padding([3, 7])
+            .on_press(on_format(FormatKind::H2)),
+        button(text("•").size(11))
+            .style(theme::ghost_button)
+            .padding([3, 7])
+            .on_press(on_format(FormatKind::Bullet)),
+        button(text("1.").size(11))
+            .style(theme::ghost_button)
+            .padding([3, 7])
+            .on_press(on_format(FormatKind::Number)),
+    ]
+    .spacing(2)
+    .align_y(iced::Alignment::Center);
+
     let body: iced::Element<'a, Message> = if preview {
         preview_view(items)
     } else {
@@ -47,9 +137,12 @@ pub fn editor<'a>(
             .into()
     };
 
-    column![toggle, body]
-        .spacing(8)
-        .width(iced::Length::Fill)
+    let mut col = column![toggle].spacing(8);
+    if !preview {
+        col = col.push(toolbar);
+    }
+    col = col.push(body);
+    col.width(iced::Length::Fill)
         .height(height)
         .into()
 }

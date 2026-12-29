@@ -68,7 +68,6 @@ Section "MainSection" SEC01
     SetOutPath "$INSTDIR"
 
     File /r "target\release\boardmark.exe"
-    File /r ".env"
 
     CreateDirectory "$INSTDIR\assets\images"
     SetOutPath "$INSTDIR\assets\images"
@@ -130,7 +129,6 @@ Section "Uninstall"
     Delete "$INSTDIR\Uninstall.exe"
     Delete "$INSTDIR\boardmark.exe"
     Delete "$INSTDIR\boardmark.pdb"
-    Delete "$INSTDIR\.env"
     Delete "$INSTDIR\workspace.json"
     Delete "$INSTDIR\workspace_synced.json"
     Delete "$INSTDIR\window_state.json"

@@ -94,6 +94,7 @@ interface AppContextValue {
   currentUserName: () => string;
   boardLabels: () => BoardLabel[];
   resolveLabel: (id: string) => { name: string; color: string } | null;
+  resolveProject: (id: string) => { name: string; color: string } | null;
   search: (query: string) => SearchResults;
   deleteAttachment: (target: AttachmentTarget, attId: string) => void;
   aiSearchAvailable: boolean;

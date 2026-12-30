@@ -304,6 +304,8 @@ function preserveBoardBackground(local: any[] | undefined, pulled: any[] | undef
     }
   }
 }
+
+export async function loadFromTurso(
   env: SyncEnv,
   local: WorkspaceData | null,
   baseline: WorkspaceData | null,

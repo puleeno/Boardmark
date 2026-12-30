@@ -97,7 +97,12 @@ function entityItem(kind: string, entity: any): SyncItem {
   if (!entity || typeof entity.id !== 'string' || !entity.id) {
     throw new Error('missing id');
   }
-  const data = JSON.stringify(entity);
+  // Board background is device-local; do not sync it.
+  const payload =
+    kind === 'board'
+      ? (({ background_type, background_value, ...rest }) => rest)(entity)
+      : entity;
+  const data = JSON.stringify(payload);
   return {
     kind,
     id: entity.id,
@@ -288,7 +293,17 @@ export interface LoadResult {
  *  - local != baseline: push local delta against baseline, return local
  *  - no baseline: push when remote empty, else compare mtime / pull remote
  */
-export async function loadFromTurso(
+function preserveBoardBackground(local: any[] | undefined, pulled: any[] | undefined) {
+  if (!local || !pulled) return;
+  const byId = new Map(local.map((b) => [b.id, b]));
+  for (const b of pulled) {
+    const lb = byId.get(b.id);
+    if (lb) {
+      if (lb.background_type !== undefined) b.background_type = lb.background_type;
+      if (lb.background_value !== undefined) b.background_value = lb.background_value;
+    }
+  }
+}
   env: SyncEnv,
   local: WorkspaceData | null,
   baseline: WorkspaceData | null,
@@ -314,6 +329,7 @@ export async function loadFromTurso(
   if (baseline) {
     if (workspacesEqual(local, baseline)) {
       const effective = remoteItems.length === 0 ? baseline : itemsToWorkspace(remoteItems);
+      if (remoteItems.length > 0) preserveBoardBackground(local.boards, effective.boards);
       return {
         data: effective,
         report: { changed: 0, deleted: 0 },
@@ -330,6 +346,7 @@ export async function loadFromTurso(
   }
 
   const remoteData = itemsToWorkspace(remoteItems);
+  preserveBoardBackground(local.boards, remoteData.boards);
   const remoteMax = remoteItems.reduce((m, it) => Math.max(m, it.updated_at), 0);
   const localNewer = localMtime !== null && localMtime > remoteMax;
   if (localNewer && !workspacesEqual(local, remoteData)) {

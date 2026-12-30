@@ -605,11 +605,16 @@ export function BoardSettingsModal() {
   async function uploadCustom(file: File) {
     setUploading(true);
     try {
-      const att = await api.uploadR2(file, currentUid());
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(file);
+      });
       setBgType('image');
-      setBgValue(att.url);
+      setBgValue(dataUrl);
     } catch (e) {
-      showToast(`Upload failed: ${String((e as Error)?.message || e)}`, 'danger');
+      showToast(`Failed: ${String((e as Error)?.message || e)}`, 'danger');
     } finally {
       setUploading(false);
     }

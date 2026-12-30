@@ -131,7 +131,7 @@ function adjustColor(hex: string, dark: boolean): string {
 function backgroundUrl(value: string): string | null {
   if (!value) return null;
   if (/^(https?:)?\/\//i.test(value) || value.startsWith('/')) return value;
-  if (value.startsWith('assets/')) return `/${value}`;
+  if (value.startsWith('data:')) return value;
   return null;
 }
 

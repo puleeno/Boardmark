@@ -376,6 +376,8 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
         .direction(scrollable::Direction::Horizontal(
             scrollable::Scrollbar::default(),
         ))
+        .id(iced::widget::scrollable::Id::new("board_scroll"))
+        .on_scroll(|vp| Message::BoardScrollChanged(vp.absolute_offset().x))
         .width(Length::Fill)
         .height(Length::Fill);
 
@@ -659,6 +661,34 @@ fn card_visual<'a>(
     } else {
         theme::text_primary()
     };
+    // Header row: project + priority pills on their own row above the title
+    let mut header_row = row![].spacing(6).align_y(Alignment::Center);
+    if !card.project_id.is_empty() {
+        if let Some(proj) = app.data.projects.iter().find(|p| p.id == card.project_id) {
+            let pc = theme::hex_to_color(&proj.color);
+            header_row = header_row.push(
+                container(
+                    text(proj.name.clone()).size(10).color(Color::WHITE),
+                )
+                .padding([2, 7])
+                .style(theme::pill_badge(pc, Color::WHITE)),
+            );
+        }
+    }
+    if card.priority != CardPriority::Medium {
+        let pc = theme::hex_to_color(card.priority.color_hex());
+        header_row = header_row.push(
+            container(
+                text(i18n::tr(lang, card.priority.label()))
+                    .size(10)
+                    .color(Color::WHITE),
+            )
+            .padding([2, 7])
+            .style(theme::pill_badge(pc, Color::WHITE)),
+        );
+    }
+    inner = inner.push(header_row);
+
     let mut title_row = row![].spacing(0);
     let mut cur = String::new();
     let mut cur_emoji = false;
@@ -687,21 +717,8 @@ fn card_visual<'a>(
     }
     inner = inner.push(title_row);
 
-    // Meta row: priority, due date, checklist, comments, initials
-    let mut meta_row = row![].spacing(6).align_y(Alignment::Center);
-
-    if card.priority != CardPriority::Medium {
-        let pc = theme::hex_to_color(card.priority.color_hex());
-        meta_row = meta_row.push(
-            container(
-                text(i18n::tr(lang, card.priority.label()))
-                    .size(10)
-                    .color(Color::WHITE),
-            )
-                .padding([2, 7])
-                .style(theme::pill_badge(pc, Color::WHITE)),
-        );
-    }
+    // Meta row: due date, checklist, comments, initials
+    let mut meta_row: iced::widget::Row<'_, Message, iced::Theme, iced::Renderer> = row![].spacing(6).align_y(Alignment::Center);
 
     if !card.due_date.is_empty() {
         let state = get_due_state(&card.due_date, card.is_completed);

@@ -24,13 +24,7 @@ use std::process::ExitCode;
 #[cfg(target_os = "windows")]
 fn window_icon() -> Option<iced::window::Icon> {
     let ico_bytes = include_bytes!("../assets/images/Appicon.ico");
-    image::load_from_memory_with_format(ico_bytes, image::ImageFormat::Ico)
-        .ok()
-        .and_then(|img| {
-            let rgba = img.to_rgba8();
-            let (w, h) = rgba.dimensions();
-            iced::window::Icon::from_rgba(rgba.into_raw(), w, h).ok()
-        })
+    iced::window::icon::from_file_data(ico_bytes, None).ok()
 }
 
 #[cfg(not(target_os = "windows"))]

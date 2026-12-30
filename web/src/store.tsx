@@ -694,6 +694,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, []);
 
+  const resolveProject = useCallback((id: string): { name: string; color: string } | null => {
+    const d = dataRef.current;
+    if (!d || !id) return null;
+    const p = d.projects.find((x) => x.id === id);
+    if (!p) return null;
+    return { name: p.name, color: p.color };
+  }, []);
+
   const search = useCallback((query: string): SearchResults => {
     const d = dataRef.current;
     if (!d) return searchWorkspace(normalizeWorkspace({}), '');
@@ -774,6 +782,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       currentUserName,
       boardLabels,
       resolveLabel,
+      resolveProject,
       search,
       deleteAttachment,
       aiSearchAvailable,
@@ -801,6 +810,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     currentUserName,
     boardLabels,
     resolveLabel,
+    resolveProject,
     search,
     deleteAttachment,
     aiSearchAvailable,

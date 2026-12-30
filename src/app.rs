@@ -308,6 +308,10 @@ pub struct BoardmarkApp {
     pub filters: CardFilters,
     pub active_modal: ActiveModal,
 
+    // Kanban board horizontal scroll preservation across modal open/close.
+    pub board_scroll_offset: f32,
+    pub restore_board_scroll: bool,
+
     // Auth Gate inputs
     pub auth_name_input: String,
     pub auth_email_input: String,
@@ -511,6 +515,7 @@ pub enum Message {
     ToggleShowArchived,
     OpenModal(ActiveModal),
     CloseModal,
+    BoardScrollChanged(f32),
 
     // Kanban Filters
     FilterQueryChanged(String),
@@ -778,6 +783,8 @@ impl BoardmarkApp {
             show_archived: false,
             filters: CardFilters::default(),
             active_modal: ActiveModal::None,
+            board_scroll_offset: 0.0,
+            restore_board_scroll: false,
 
             auth_name_input: "Puleeno".to_string(),
             auth_email_input: "local@boardmark.app".to_string(),
@@ -1716,12 +1723,15 @@ impl BoardmarkApp {
                     _ => {}
                 }
                 self.active_modal = modal;
+                self.restore_board_scroll = true;
             }
             Message::CloseModal => {
                 self.active_modal = ActiveModal::None;
+                self.restore_board_scroll = true;
             }
-
-            // Filters
+            Message::BoardScrollChanged(offset) => {
+                self.board_scroll_offset = offset;
+            }
             Message::FilterQueryChanged(q) => self.filters.query = q,
 
             // Lists
@@ -3520,7 +3530,18 @@ impl BoardmarkApp {
                     return Task::none();
                 }
                 let owner_id = self.current_uid();
-                let mut tasks = Vec::new();
+        let mut tasks = Vec::new();
+
+        if self.restore_board_scroll {
+            self.restore_board_scroll = false;
+            tasks.push(iced::widget::scrollable::scroll_to(
+                iced::widget::scrollable::Id::new("board_scroll"),
+                iced::widget::scrollable::AbsoluteOffset {
+                    x: self.board_scroll_offset,
+                    y: 0.0,
+                },
+            ));
+        }
                 for file in files {
                     let upload_id = Uuid::new_v4().to_string();
                     self.pending_uploads.push(PendingUpload {

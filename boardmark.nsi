@@ -2,7 +2,7 @@ Unicode true
 
 !define APP_NAME "Boardmark"
 !define APP_PACKAGE "boardmark"
-!define APP_VERSION "0.1.0"
+!define APP_VERSION "1.0.0"
 !define APP_PUBLISHER "Boardmark Team"
 !define APP_URL "https://boardmark.app"
 !define APP_HELP_URL "https://boardmark.app/help"

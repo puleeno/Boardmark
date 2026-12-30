@@ -451,7 +451,7 @@ app.post('/api/attachments/catbox', async (c) => {
     resp = await fetch(CATBOX_API, {
       method: 'POST',
       body: fd,
-      headers: { 'User-Agent': 'Boardmark/0.1.0 (web)' },
+      headers: { 'User-Agent': 'Boardmark/1.0.0 (web)' },
     });
   } catch (e) {
     return jsonError(`Upload request failed: ${String(e)}`, 502);

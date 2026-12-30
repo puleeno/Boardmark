@@ -46,7 +46,7 @@ function CardVisual({
   data: WorkspaceData;
   ghost?: boolean;
 }) {
-  const { lang, resolveLabel } = useApp();
+  const { lang, resolveLabel, resolveProject } = useApp();
   const firstImage = card.attachments.find((a) => isImageAttachment(a));
   return (
     <div className={`kanban-card-visual ${ghost ? 'ghost' : ''}`}>
@@ -73,8 +73,19 @@ function CardVisual({
             })}
           </div>
         )}
-        <div className={`card-title ${card.is_completed ? 'completed' : ''}`}>{card.title}</div>
-        <div className="card-meta">
+        <div className="card-header-row">
+          {card.project_id && (
+            (() => {
+              const p = resolveProject(card.project_id);
+              if (!p) return null;
+              return (
+                <span className="pill badge project-pill" style={{ background: hexToColor(p.color) }}>
+                  <span className="dot lg" style={{ background: hexToColor(p.color) }} />
+                  {tr(lang, p.name)}
+                </span>
+              );
+            })()
+          )}
           {card.priority !== 'medium' && (
             <span
               className="pill badge"
@@ -83,6 +94,9 @@ function CardVisual({
               {tr(lang, PRIORITY_META[card.priority].label)}
             </span>
           )}
+        </div>
+        <div className={`card-title ${card.is_completed ? 'completed' : ''}`}>{card.title}</div>
+        <div className="card-meta">
           {card.due_date && (
             <span className={`pill due-${getDueState(card.due_date, card.is_completed)}`}>
               {formatShortDate(lang, card.due_date)}
@@ -154,6 +168,26 @@ export function KanbanView() {
   dragRef.current = drag;
   const suppressClickRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const savedScrollLeft = useRef(0);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      savedScrollLeft.current = el.scrollLeft;
+    };
+    el.addEventListener('scroll', onScroll);
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const raf = requestAnimationFrame(() => {
+      el.scrollLeft = savedScrollLeft.current;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [ui.modal]);
 
   // List (column) drag state
   const [listDrag, setListDrag] = useState<{

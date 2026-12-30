@@ -395,6 +395,7 @@ pub struct BoardmarkApp {
     pub hovered_card_id: Option<String>,
     pub drag_cursor: Option<Point>,
     drag_press_pos: Option<Point>,
+    drag_press_seq: u64,
     drag_insert: Option<(String, bool)>,
     last_drag_end: Option<std::time::Instant>,
     // Drag & drop list reorder
@@ -608,6 +609,7 @@ pub enum Message {
     // Kanban drag & drop
     CardPress(String),
     CardRelease(String),
+    CardHoldElapsed(u64, String),
     CardHoverEnter(String),
     CardHoverExit,
     DropZoneEnter(String, bool),
@@ -811,6 +813,7 @@ impl BoardmarkApp {
             hovered_card_id: None,
             drag_cursor: None,
             drag_press_pos: None,
+            drag_press_seq: 0,
             drag_insert: None,
             drag_list_id: None,
             drag_list_moved: false,
@@ -2451,10 +2454,13 @@ impl BoardmarkApp {
             // Kanban drag & drop
             Message::CardPress(card_id) => {
                 self.drag_card_id = Some(card_id.clone());
-                self.drag_active = true;
+                // Chưa drag ngay: giữ chuột một lúc (long press) mới bật drag.
+                self.drag_active = false;
                 self.drag_moved = false;
                 self.drag_insert = None;
                 self.drag_press_pos = self.drag_cursor;
+                self.drag_press_seq = self.drag_press_seq.wrapping_add(1);
+                let seq = self.drag_press_seq;
                 // The press starts inside the card's own column.
                 self.drag_hover_list = self
                     .data
@@ -2462,6 +2468,25 @@ impl BoardmarkApp {
                     .iter()
                     .find(|c| c.id == card_id)
                     .map(|c| c.list_id.clone());
+                let hold_id = card_id.clone();
+                return Task::perform(
+                    async move {
+                        tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+                        (seq, hold_id)
+                    },
+                    |(seq, card_id)| Message::CardHoldElapsed(seq, card_id),
+                );
+            }
+            Message::CardHoldElapsed(seq, card_id) => {
+                if self.drag_press_seq == seq
+                    && self.drag_card_id.as_deref() == Some(card_id.as_str())
+                    && !self.drag_active
+                    && !self.drag_moved
+                {
+                    // Long press xong: cho phép drag card.
+                    self.drag_active = true;
+                    self.drag_insert = None;
+                }
             }
             Message::DropZoneEnter(card_id, top) => {
                 eprintln!("[dnd] zone enter {card_id} top={top} active={}", self.drag_active);
@@ -2482,16 +2507,18 @@ impl BoardmarkApp {
             }
             Message::DragCursorMove(point) => {
                 self.drag_cursor = Some(point);
-                // A press becomes a drag once the cursor travels far enough.
-                if self.drag_active
-                    && !self.drag_moved
-                    && self
-                        .drag_press_pos
-                        .map(|pp| {
-                            (point.x - pp.x).hypot(point.y - pp.y) > 8.0
-                        })
-                        .unwrap_or(false)
-                {
+                // Drag chỉ bắt đầu sau long press; khi đang giữ chờ long press,
+                // di chuyển chuột quá ngưỡng thì huỷ press (không mở card, không drag).
+                let far = self
+                    .drag_press_pos
+                    .map(|pp| (point.x - pp.x).hypot(point.y - pp.y) > 8.0)
+                    .unwrap_or(false);
+                if far && self.drag_card_id.is_some() && !self.drag_active {
+                    self.drag_card_id = None;
+                    self.drag_press_pos = None;
+                    self.drag_hover_list = None;
+                    self.drag_insert = None;
+                } else if self.drag_active && !self.drag_moved && far {
                     self.drag_moved = true;
                 }
                 if self.drag_list_id.is_some() && !self.drag_list_moved {
@@ -2547,6 +2574,7 @@ impl BoardmarkApp {
                 self.drag_moved = false;
                 self.drag_insert = None;
                 self.drag_hover_list = None;
+                self.drag_press_pos = None;
                 self.drag_list_id = Some(list_id);
                 self.drag_list_moved = false;
                 self.drag_list_press_pos = self.drag_cursor;
@@ -2592,21 +2620,20 @@ impl BoardmarkApp {
                 self.hovered_card_id = None;
             }
             Message::CardRelease(released_card_id) => {
-                if let Some(dragged_id) = self.drag_card_id.take() {
-                    if self.drag_moved {
+                if let Some(pressed_id) = self.drag_card_id.take() {
+                    if self.drag_active {
                         self.drag_active = false;
-                        self.commit_drag_drop(&dragged_id);
-                        self.drag_moved = false;
-                        self.drag_hover_list = None;
-                    } else {
-                        self.drag_active = false;
-                        self.drag_hover_list = None;
-                        self.drag_insert = None;
-                        if dragged_id == released_card_id {
-                            // Plain click → open card details.
-                            self.open_card_detail(&dragged_id);
+                        if self.drag_moved {
+                            self.commit_drag_drop(&pressed_id);
                         }
+                    } else if !self.drag_moved && pressed_id == released_card_id {
+                        // Click thường (không long press, không di chuyển) → mở chi tiết thẻ.
+                        self.open_card_detail(&pressed_id);
                     }
+                    self.drag_moved = false;
+                    self.drag_hover_list = None;
+                    self.drag_insert = None;
+                    self.drag_press_pos = None;
                 }
             }
             Message::ColumnRelease(_list_id) => {
@@ -2617,7 +2644,7 @@ impl BoardmarkApp {
                 }
                 // Released over column background (not a card).
                 if let Some(dragged_id) = self.drag_card_id.take() {
-                    if self.drag_moved {
+                    if self.drag_active && self.drag_moved {
                         self.drag_active = false;
                         self.commit_drag_drop(&dragged_id);
                     } else {
@@ -2626,6 +2653,7 @@ impl BoardmarkApp {
                     self.drag_moved = false;
                     self.drag_hover_list = None;
                     self.drag_insert = None;
+                    self.drag_press_pos = None;
                 }
             }
             Message::ListDragEnter(list_id) => {
@@ -2652,7 +2680,7 @@ impl BoardmarkApp {
                 // Release outside any column/card: commit or cancel the drag.
                 if self.drag_card_id.is_some() {
                     let dragged_id = self.drag_card_id.take().unwrap();
-                    if self.drag_moved {
+                    if self.drag_active && self.drag_moved {
                         self.drag_active = false;
                         self.last_drag_end = Some(std::time::Instant::now());
                         self.commit_drag_drop(&dragged_id);
@@ -2662,6 +2690,7 @@ impl BoardmarkApp {
                     self.drag_moved = false;
                     self.drag_hover_list = None;
                     self.drag_insert = None;
+                    self.drag_press_pos = None;
                 }
             }
 

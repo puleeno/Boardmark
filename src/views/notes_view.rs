@@ -85,6 +85,7 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
                 lang,
                 i18n::tr(lang, "Write your note here..."),
                 Length::Fill,
+                crate::views::markdown_view::FIELD_NOTE,
             );
 
             // Checklist của ghi chú

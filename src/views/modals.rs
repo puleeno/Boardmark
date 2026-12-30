@@ -278,6 +278,7 @@ fn view_card_detail<'a>(app: &'a BoardmarkApp, card_id: &'a str) -> Element<'a, 
             lang,
             i18n::tr(lang, "Add a detailed description..."),
             iced::Length::Fixed(160.0),
+            crate::views::markdown_view::FIELD_CARD_DESC,
         ),
     ]
     .spacing(6);
@@ -829,6 +830,7 @@ fn view_account_form<'a>(
                 lang,
                 i18n::tr(lang, "Extra notes..."),
                 iced::Length::Fixed(140.0),
+                crate::views::markdown_view::FIELD_ACCOUNT_NOTES,
             ),
         ]
         .spacing(6),
@@ -1275,6 +1277,7 @@ fn view_board_modal(app: &BoardmarkApp) -> Element<'_, Message> {
                 lang,
                 i18n::tr(lang, "Board description..."),
                 iced::Length::Fixed(140.0),
+                crate::views::markdown_view::FIELD_BOARD_DESC,
             ),
         ]
         .spacing(6),
@@ -1601,6 +1604,7 @@ fn view_project_modal<'a>(app: &'a BoardmarkApp, proj_id: Option<&'a str>) -> El
                 lang,
                 i18n::tr(lang, "Project description..."),
                 iced::Length::Fixed(140.0),
+                crate::views::markdown_view::FIELD_PROJECT_DESC,
             ),
         ]
         .spacing(6),

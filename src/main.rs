@@ -21,6 +21,23 @@ use app::BoardmarkApp;
 use iced::{Point, Size};
 use std::process::ExitCode;
 
+#[cfg(target_os = "windows")]
+fn window_icon() -> Option<iced::window::Icon> {
+    let ico_bytes = include_bytes!("../assets/images/Appicon.ico");
+    image::load_from_memory_with_format(ico_bytes, image::ImageFormat::Ico)
+        .ok()
+        .and_then(|img| {
+            let rgba = img.to_rgba8();
+            let (w, h) = rgba.dimensions();
+            iced::window::Icon::from_rgba(rgba.into_raw(), w, h).ok()
+        })
+}
+
+#[cfg(not(target_os = "windows"))]
+fn window_icon() -> Option<iced::window::Icon> {
+    None
+}
+
 fn main() -> ExitCode {
     platform::init();
 
@@ -75,6 +92,7 @@ fn run() -> iced::Result {
             size: Size::new(ws.width.max(800.0), ws.height.max(600.0)),
             min_size: Some(Size::new(800.0, 600.0)),
             position,
+            icon: window_icon(),
             ..Default::default()
         };
         #[cfg(target_os = "macos")]

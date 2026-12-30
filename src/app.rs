@@ -651,6 +651,7 @@ pub enum Message {
     NoteTitleChanged(String),
     NoteContentAction(text_editor::Action),
     SetNotePreview(bool),
+    MarkdownExitEdit(u8),
     MarkdownLink(String),
     AccountNotesAction(text_editor::Action),
     SetAccountNotesPreview(bool),
@@ -716,6 +717,45 @@ pub enum Message {
     CloseAttachmentViewer,
     /// No-op để chặn click xuyên qua ảnh xuống backdrop đóng lightbox.
     AttachmentViewerInteract,
+}
+
+/// Global event handler while a markdown field is in edit mode: leaves edit
+/// mode when the left mouse button is pressed outside the field bounds, or
+/// when Escape is pressed.
+fn markdown_edit_event(
+    event: iced::Event,
+    _status: iced::event::Status,
+    _id: iced::window::Id,
+) -> Option<Message> {
+    use crate::views::markdown_view as mv;
+    match event {
+        iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+            mv::set_cursor(position);
+            None
+        }
+        iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left)) => {
+            let pos = mv::cursor_pos();
+            for field_id in 0..5u8 {
+                if mv::is_editing(field_id) {
+                    let inside = match mv::bounds(field_id) {
+                        Some(b) => pos.map(|p| b.contains(p)).unwrap_or(false),
+                        None => false,
+                    };
+                    if !inside {
+                        return Some(Message::MarkdownExitEdit(field_id));
+                    }
+                }
+            }
+            None
+        }
+        iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+            key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+            ..
+        }) => (0..5u8)
+            .find(|id| mv::is_editing(*id))
+            .map(Message::MarkdownExitEdit),
+        _ => None,
+    }
 }
 
 impl BoardmarkApp {
@@ -874,6 +914,7 @@ impl BoardmarkApp {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
+        // Global subscription helper: see `markdown_edit_event` below.
         let resize_sub = iced::window::resize_events()
             .map(|(_id, size)| Message::WindowEvent(iced::window::Event::Resized(size)));
 
@@ -898,7 +939,24 @@ impl BoardmarkApp {
         let sync_tick = iced::time::every(std::time::Duration::from_secs(30))
             .map(|_| Message::SyncTick);
 
-        Subscription::batch([resize_sub, move_sub, key_sub, sync_tick])
+        // Leave markdown edit mode on a click outside the field or on Escape.
+        // Field bounds are recorded by the shared markdown editor widget.
+        use crate::views::markdown_view as mv;
+        let editing = [
+            !self.card_desc_preview,
+            !self.board_desc_preview,
+            !self.project_desc_preview,
+            !self.account_notes_preview,
+            !self.note_preview,
+        ];
+        mv::set_editing(editing);
+        let edit_sub = if editing.iter().any(|e| *e) {
+            iced::event::listen_with(markdown_edit_event)
+        } else {
+            Subscription::none()
+        };
+
+        Subscription::batch([resize_sub, move_sub, key_sub, sync_tick, edit_sub])
     }
 
     pub fn title(&self) -> String {
@@ -1868,6 +1926,18 @@ impl BoardmarkApp {
 
             // Card Detail Modal
             Message::CardTitleChanged(v) => self.card_title_input = v,
+            Message::MarkdownExitEdit(field_id) => {
+                use crate::views::markdown_view as mv;
+                let exit = match field_id {
+                    mv::FIELD_CARD_DESC => Message::SetCardDescPreview(true),
+                    mv::FIELD_BOARD_DESC => Message::SetBoardDescPreview(true),
+                    mv::FIELD_PROJECT_DESC => Message::SetProjectDescPreview(true),
+                    mv::FIELD_ACCOUNT_NOTES => Message::SetAccountNotesPreview(true),
+                    mv::FIELD_NOTE => Message::SetNotePreview(true),
+                    _ => return Task::none(),
+                };
+                return self.update(exit);
+            }
             Message::CardDescAction(action) => {
                 self.card_desc_editor.perform(action);
                 if self.card_desc_preview {
@@ -2738,6 +2808,28 @@ impl BoardmarkApp {
                         _ => {}
                     }
                     return Task::none();
+                }
+                // Đang sửa mô tả/ghi chú: Esc chỉ thoát chế độ sửa, không đóng modal.
+                if matches!(&key, Key::Named(Named::Escape)) {
+                    let exits: Vec<Message> = [
+                        (!self.card_desc_preview, Message::SetCardDescPreview(true)),
+                        (!self.board_desc_preview, Message::SetBoardDescPreview(true)),
+                        (
+                            !self.project_desc_preview,
+                            Message::SetProjectDescPreview(true),
+                        ),
+                        (
+                            !self.account_notes_preview,
+                            Message::SetAccountNotesPreview(true),
+                        ),
+                        (!self.note_preview, Message::SetNotePreview(true)),
+                    ]
+                    .into_iter()
+                    .filter_map(|(on, m)| if on { Some(m) } else { None })
+                    .collect();
+                    if !exits.is_empty() {
+                        return Task::batch(exits.into_iter().map(|m| self.update(m)));
+                    }
                 }
                 // Dropdown trên header card detail đang mở: Esc đóng dropdown trước.
                 if self.card_dd_open.is_some() {

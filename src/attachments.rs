@@ -4,14 +4,114 @@
 //! xem build.rs). Không có userhash thì upload vẫn hoạt động ở chế độ ẩn danh,
 //! nhưng file không quản lý được trên tài khoản Catbox.
 
-use crate::models::attachment::Attachment;
+use crate::models::attachment::{Attachment, AttachmentType, OgCache};
 use chrono::Utc;
+use regex::Regex;
 use uuid::Uuid;
 
 const CATBOX_API: &str = "https://catbox.moe/user/api.php";
 const MAX_FILE_BYTES: usize = 50 * 1024 * 1024; // 50 MB
 // Catbox's nginx drops requests without a User-Agent, so every request must set one.
 const USER_AGENT: &str = concat!("Boardmark/", env!("CARGO_PKG_VERSION"));
+
+const OG_TITLE: &str = r#"<meta[^>]+property\s*=\s*["']og:title["'][^>]+content\s*=\s*["']([^"']*)["']"#;
+const OG_DESCRIPTION: &str =
+    r#"<meta[^>]+property\s*=\s*["']og:description["'][^>]+content\s*=\s*["']([^"']*)["']"#;
+const OG_IMAGE: &str = r#"<meta[^>]+property\s*=\s*["']og:image(["':]*)["'][^>]+content\s*=\s*["']([^"']*)["']"#;
+const OG_SITE_NAME: &str =
+    r#"<meta[^>]+property\s*=\s*["']og:site_name["'][^>]+content\s*=\s*["']([^"']*)["']"#;
+const HTML_TITLE: &str = r#"(?i)<title[^>]*>([^<]+)</title>"#;
+
+/// Lấy tên miền dùng làm tên file gợi ý cho URL attachment.
+fn domain_of(url: &str) -> String {
+    let host = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .unwrap_or(url)
+        .split('/')
+        .next()
+        .unwrap_or(url);
+    let host = host.split(':').next().unwrap_or(host);
+    host.strip_prefix("www.").unwrap_or(host).to_string()
+}
+
+/// Trích xuất nội dung thuộc tính `content` từ thẻ meta đã match.
+fn meta_content(caps: &regex::Captures) -> Option<String> {
+    // OG_IMAGE có 2 capture group (vì property có thể chứa dấu hai chấm),
+    // các trường khác chỉ 1 group là URL.
+    let idx = if caps.len() >= 3 { 2 } else { 1 };
+    caps.get(idx)
+        .map(|m| m.as_str().trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+/// Tải HTML của URL và trích xuất metadata Open Graph (title/description/image/site_name).
+pub async fn fetch_og_metadata(url: String) -> Result<OgCache, String> {
+    let response = http_client()
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("Fetch OG failed: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+
+    let html = response
+        .text()
+        .await
+        .map_err(|e| format!("Read HTML failed: {}", e))?;
+
+    let mut cache = OgCache::default();
+
+    if let Ok(re) = Regex::new(OG_TITLE) {
+        if let Some(caps) = re.captures(&html) {
+            cache.title = meta_content(&caps);
+        }
+    }
+    if cache.title.is_none() {
+        if let Ok(re) = Regex::new(HTML_TITLE) {
+            if let Some(caps) = re.captures(&html) {
+                cache.title = caps.get(1).map(|m| m.as_str().trim().to_string());
+            }
+        }
+    }
+    if let Ok(re) = Regex::new(OG_DESCRIPTION) {
+        if let Some(caps) = re.captures(&html) {
+            cache.description = meta_content(&caps);
+        }
+    }
+    if let Ok(re) = Regex::new(OG_IMAGE) {
+        if let Some(caps) = re.captures(&html) {
+            cache.image = meta_content(&caps);
+        }
+    }
+    if let Ok(re) = Regex::new(OG_SITE_NAME) {
+        if let Some(caps) = re.captures(&html) {
+            cache.site_name = meta_content(&caps);
+        }
+    }
+
+    Ok(cache)
+}
+
+/// Tạo Attachment kiểu URL từ chuỗi thô, chưa có OG cache (sau này sẽ điền qua fetch_og_metadata).
+pub fn make_url_attachment(owner_id: String, url: String) -> Attachment {
+    let now = Utc::now().timestamp();
+    let file_name = domain_of(&url);
+    Attachment {
+        id: Uuid::new_v4().to_string(),
+        owner_id,
+        url,
+        file_name,
+        mime_type: "text/html".to_string(),
+        size: 0,
+        attachment_type: AttachmentType::Url,
+        og_cache: None,
+        created_at: now,
+        updated_at: now,
+    }
+}
 
 fn http_client() -> reqwest::Client {
     reqwest::Client::builder()
@@ -127,6 +227,8 @@ pub async fn upload_to_catbox(
             file_name: file.file_name,
             mime_type: file.mime_type,
             size: file.size,
+            attachment_type: AttachmentType::File,
+            og_cache: None,
             created_at: now,
             updated_at: now,
         });

@@ -418,6 +418,9 @@ fn vi(key: &str) -> Option<&'static str> {
         // ---- Attachments ----
         "Attachments" => "Tệp đính kèm",
         "Attach image" => "Đính kèm ảnh",
+        "Attach URL" => "Đính kèm URL",
+        "Add URL" => "Thêm URL",
+        "URL (https://...)" => "URL (https://...)",
         "No attachments yet." => "Chưa có tệp đính kèm nào.",
         "Uploading…" => "Đang tải lên…",
         "Upload failed: {0}" => "Tải lên thất bại: {0}",

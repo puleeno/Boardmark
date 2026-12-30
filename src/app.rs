@@ -8,7 +8,7 @@ use iced::{Alignment, Element, Length, Point, Subscription, Task};
 use iced::Color;
 use uuid::Uuid;
 
-use crate::models::attachment::Attachment;
+use crate::models::attachment::{Attachment, AttachmentType, OgCache};
 use crate::models::bookmark::{
     extract_domain, normalize_tags, sanitize_http_url, Bookmark, BookmarkCollection,
     BookmarkContentType, BookmarkSortMode, COLLECTION_COLORS,
@@ -329,6 +329,10 @@ pub struct BoardmarkApp {
     pub card_assignee_input: String,
     pub new_checklist_text: String,
     pub new_comment_text: String,
+    /// URL đang nhập để đính kèm vào attachment target (chỉ hiện khi target khớp).
+    pub url_attachment_input: String,
+    /// Target hiện đang chờ thêm URL attachment (None = không đang nhập).
+    pub url_attachment_target: Option<AttachmentTarget>,
     /// Dropdown project/priority trên header card detail + ô search của nó.
     pub card_dd_open: Option<CardDetailDropdown>,
     pub card_dd_query: String,
@@ -693,6 +697,12 @@ pub enum Message {
     DeleteAttachment(AttachmentTarget, String),
     AttachmentImageLoaded(String, Result<Vec<u8>, String>),
 
+    // URL attachment + OG cache
+    UrlAttachmentChanged(String),
+    SetUrlAttachmentTarget(Option<AttachmentTarget>),
+    AddUrlAttachment,
+    AttachmentOgFetched(String, Result<OgCache, String>),
+
     // Lightbox xem ảnh full-size
     OpenAttachmentViewer(AttachmentTarget, Vec<Attachment>, usize),
     /// Xóa attachment đang xem trong lightbox.
@@ -745,6 +755,8 @@ impl BoardmarkApp {
             card_assignee_input: String::new(),
             new_checklist_text: String::new(),
             new_comment_text: String::new(),
+            url_attachment_input: String::new(),
+            url_attachment_target: None,
             card_dd_open: None,
             card_dd_query: String::new(),
 
@@ -925,8 +937,10 @@ impl BoardmarkApp {
     }
 
     /// Thêm attachment vào đúng entity/form tương ứng với `target`.
-    fn add_attachment_to_target(&mut self, target: &AttachmentTarget, att: Attachment) {
+    /// Trả về id attachment vừa thêm (nếu target khớp form/entity hiện tại).
+    fn add_attachment_to_target(&mut self, target: &AttachmentTarget, att: Attachment) -> Option<String> {
         self.attachments_dirty = true;
+        let att_id = att.id.clone();
         match target {
             AttachmentTarget::Card(id) => {
                 if let Some(card) = self.data.cards.iter_mut().find(|c| &c.id == id) {
@@ -960,6 +974,7 @@ impl BoardmarkApp {
                 }
             }
         }
+        Some(att_id)
     }
 
     /// Xóa attachment khỏi entity/form tương ứng với `target`.
@@ -1011,45 +1026,73 @@ impl BoardmarkApp {
             return Task::none();
         }
         self.attachments_dirty = false;
-        let mut urls: Vec<String> = Vec::new();
+        // (cache_key, download_url): cache_key là attachment.url (dùng tra cứu view),
+        // download_url là URL cần tải bytes. Với attachment kiểu Url (trang HTML),
+        // ta tải og:image (nếu có) và lưu khóa cache dưới attachment.url để view tìm được.
+        let mut items: Vec<(String, String)> = Vec::new();
+        let push = |items: &mut Vec<(String, String)>, att: &Attachment| {
+            if att.attachment_type == AttachmentType::Url {
+                if let Some(og) = &att.og_cache {
+                    if let Some(img) = &og.image {
+                        if !img.is_empty() {
+                            items.push((att.url.clone(), img.clone()));
+                        }
+                    }
+                }
+            } else {
+                items.push((att.url.clone(), att.url.clone()));
+            }
+        };
         for card in &self.data.cards {
-            urls.extend(card.attachments.iter().map(|a| a.url.clone()));
+            for att in &card.attachments {
+                push(&mut items, att);
+            }
         }
         for note in &self.data.notes {
-            urls.extend(note.attachments.iter().map(|a| a.url.clone()));
+            for att in &note.attachments {
+                push(&mut items, att);
+            }
         }
         for account in &self.data.accounts {
-            urls.extend(account.attachments.iter().map(|a| a.url.clone()));
+            for att in &account.attachments {
+                push(&mut items, att);
+            }
         }
         for contact in &self.data.contacts {
-            urls.extend(contact.attachments.iter().map(|a| a.url.clone()));
+            for att in &contact.attachments {
+                push(&mut items, att);
+            }
         }
         for bm in &self.data.bookmarks {
-            urls.extend(bm.attachments.iter().map(|a| a.url.clone()));
+            for att in &bm.attachments {
+                push(&mut items, att);
+            }
         }
         for att in &self.account_inputs.attachments {
-            urls.push(att.url.clone());
+            push(&mut items, att);
         }
         for att in &self.contact_inputs.attachments {
-            urls.push(att.url.clone());
+            push(&mut items, att);
         }
         for att in &self.bm_attachments {
-            urls.push(att.url.clone());
+            push(&mut items, att);
         }
-        urls.sort();
-        urls.dedup();
+        // Dedup theo cache_key.
+        items.sort();
+        items.dedup();
 
         let mut tasks = Vec::new();
-        for url in urls {
-            if self.attachment_images.contains_key(&url) {
+        for (cache_key, download_url) in items {
+            if self.attachment_images.contains_key(&cache_key) {
                 continue;
             }
             self.attachment_images
-                .insert(url.clone(), AttachmentImageState::Loading);
-            let u = url.clone();
+                .insert(cache_key.clone(), AttachmentImageState::Loading);
+            let u = download_url.clone();
+            let key = cache_key.clone();
             tasks.push(Task::perform(
-                crate::attachments::download_image(u.clone()),
-                move |res| Message::AttachmentImageLoaded(u.clone(), res),
+                crate::attachments::download_image(u),
+                move |res| Message::AttachmentImageLoaded(key.clone(), res),
             ));
         }
         Task::batch(tasks)
@@ -3398,6 +3441,83 @@ impl BoardmarkApp {
                     Err(_) => {
                         self.attachment_images
                             .insert(url, AttachmentImageState::Failed);
+                    }
+                }
+            }
+            Message::UrlAttachmentChanged(v) => {
+                self.url_attachment_input = v;
+            }
+            Message::SetUrlAttachmentTarget(t) => {
+                self.url_attachment_target = t;
+                self.url_attachment_input.clear();
+            }
+            Message::AddUrlAttachment => {
+                let Some(target) = self.url_attachment_target.take() else {
+                    return Task::none();
+                };
+                let url = self.url_attachment_input.trim().to_string();
+                self.url_attachment_input.clear();
+                let Some(url) = sanitize_http_url(&url) else {
+                    self.sync_status = Some(SyncStatus {
+                        kind: SyncKind::Danger,
+                        text: i18n::tr(self.lang(), "Invalid URL (e.g. https://iced.rs)"),
+                    });
+                    return Task::none();
+                };
+                let owner_id = self.current_uid();
+                let att = crate::attachments::make_url_attachment(owner_id, url.clone());
+                let att_id = att.id.clone();
+                self.add_attachment_to_target(&target, att);
+                return Task::perform(
+                    crate::attachments::fetch_og_metadata(url),
+                    move |res| Message::AttachmentOgFetched(att_id.clone(), res),
+                );
+            }
+            Message::AttachmentOgFetched(att_id, result) => {
+                if let Ok(og) = result {
+                    let mut updated = false;
+                    for card in &mut self.data.cards {
+                        for att in &mut card.attachments {
+                            if att.id == att_id {
+                                att.og_cache = Some(og.clone());
+                                att.updated_at = Utc::now().timestamp();
+                                updated = true;
+                            }
+                        }
+                    }
+                    for note in &mut self.data.notes {
+                        for att in &mut note.attachments {
+                            if att.id == att_id {
+                                att.og_cache = Some(og.clone());
+                                att.updated_at = Utc::now().timestamp();
+                                updated = true;
+                            }
+                        }
+                    }
+                    for att in &mut self.account_inputs.attachments {
+                        if att.id == att_id {
+                            att.og_cache = Some(og.clone());
+                            att.updated_at = Utc::now().timestamp();
+                            updated = true;
+                        }
+                    }
+                    for att in &mut self.contact_inputs.attachments {
+                        if att.id == att_id {
+                            att.og_cache = Some(og.clone());
+                            att.updated_at = Utc::now().timestamp();
+                            updated = true;
+                        }
+                    }
+                    for att in &mut self.bm_attachments {
+                        if att.id == att_id {
+                            att.og_cache = Some(og.clone());
+                            att.updated_at = Utc::now().timestamp();
+                            updated = true;
+                        }
+                    }
+                    if updated {
+                        self.attachments_dirty = true;
+                        self.save();
                     }
                 }
             }

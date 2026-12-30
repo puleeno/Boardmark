@@ -121,7 +121,7 @@ export function BookmarksView() {
             onClick={() => toggleFavorite(bm.id)}
           >
             <Star
-              size={15}
+              size={18}
               fill={bm.favorite ? '#FBBF24' : 'none'}
               color={bm.favorite ? '#FBBF24' : undefined}
             />
@@ -131,7 +131,7 @@ export function BookmarksView() {
             title="Menu"
             onClick={() => openModal({ type: 'bookmarkMenu', id: bm.id })}
           >
-            <MoreHorizontal size={15} />
+            <MoreHorizontal size={18} />
           </button>
         </div>
         <div className="bookmark-sub">
@@ -146,7 +146,7 @@ export function BookmarksView() {
           </span>
           {bm.tags.map((t) => (
             <span className="tag-pill" key={t}>
-              <Tag size={10} /> {t}
+              <Tag size={13} /> {t}
             </span>
           ))}
         </div>
@@ -157,7 +157,7 @@ export function BookmarksView() {
             target="_blank"
             rel="noopener noreferrer"
           >
-            <ExternalLink size={12} /> {tr(lang, 'Open link')}
+            <ExternalLink size={14} /> {tr(lang, 'Open link')}
           </a>
           <button
             className="btn btn-ghost btn-sm"
@@ -200,7 +200,7 @@ export function BookmarksView() {
             title={tr(lang, 'New collection')}
             onClick={() => openModal({ type: 'collectionForm' })}
           >
-            <Plus size={14} />
+            <Plus size={17} />
           </button>
         </div>
         <div className="collection-list">
@@ -220,7 +220,7 @@ export function BookmarksView() {
                   title={tr(lang, 'Edit collection')}
                   onClick={() => openModal({ type: 'collectionForm', id: col.id })}
                 >
-                  <Settings size={12} />
+                  <Settings size={14} />
                 </button>
               </div>
             );
@@ -249,7 +249,7 @@ export function BookmarksView() {
             className="btn btn-primary btn-sm"
             onClick={() => openModal({ type: 'bookmarkForm' })}
           >
-            <BookmarkIcon size={13} /> {tr(lang, 'Save bookmark')}
+            <BookmarkIcon size={16} /> {tr(lang, 'Save bookmark')}
           </button>
         </div>
         <div className="scroll-area">

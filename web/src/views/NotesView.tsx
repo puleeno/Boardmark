@@ -93,7 +93,7 @@ export function NotesView() {
         <div className="side-head">
           <div className="side-title">{tr(lang, 'Notes')}</div>
           <button className="btn btn-primary btn-sm" onClick={createNote}>
-            <Plus size={13} /> {tr(lang, 'New')}
+            <Plus size={16} /> {tr(lang, 'New')}
           </button>
         </div>
         <input
@@ -121,9 +121,9 @@ export function NotesView() {
               >
                 <div className="note-item-title">
                   {note.pinned ? (
-                    <Pin size={12} color="#FBBF24" fill="#FBBF24" />
+                    <Pin size={14} color="#FBBF24" fill="#FBBF24" />
                   ) : (
-                    <StickyNote size={12} />
+                    <StickyNote size={14} />
                   )}
                   <span className="truncate">
                     {note.title.trim() ? note.title : tr(lang, 'Untitled note')}
@@ -144,7 +144,7 @@ export function NotesView() {
             <StickyNote size={30} />
             <div>{tr(lang, 'Select a note or create a new one')}</div>
             <button className="btn btn-primary" onClick={createNote}>
-              <Plus size={14} /> {tr(lang, 'New note')}
+              <Plus size={17} /> {tr(lang, 'New note')}
             </button>
           </div>
         ) : (
@@ -155,7 +155,7 @@ export function NotesView() {
                 onClick={() => patchUi({ activeNoteId: null })}
                 aria-label="Back"
               >
-                <ArrowLeft size={17} />
+                <ArrowLeft size={20} />
               </button>
               <input
                 className="input note-title-input"
@@ -173,7 +173,7 @@ export function NotesView() {
                 onClick={() => updateNote(activeNote.id, (n) => (n.pinned = !n.pinned))}
               >
                 <Pin
-                  size={14}
+                  size={17}
                   fill={activeNote.pinned ? '#FBBF24' : 'none'}
                   color={activeNote.pinned ? '#FBBF24' : undefined}
                 />
@@ -184,14 +184,14 @@ export function NotesView() {
                 title="Menu"
                 onClick={() => openModal({ type: 'noteMenu', id: activeNote.id })}
               >
-                <MoreHorizontal size={16} />
+                <MoreHorizontal size={20} />
               </button>
               <button
                 className="icon-btn danger"
                 title={tr(lang, 'Delete note')}
                 onClick={() => deleteNote(activeNote.id)}
               >
-                <Trash2 size={15} />
+                <Trash2 size={18} />
               </button>
             </div>
             <div className="note-meta">
@@ -209,7 +209,7 @@ export function NotesView() {
 
             <div className="note-checklist">
               <div className="note-section-head">
-                <ListChecks size={14} />
+                <ListChecks size={17} />
                 <span>{tr(lang, 'Checklist')}</span>
                 <span className="header-spacer" />
                 <span className="muted tiny">
@@ -235,9 +235,9 @@ export function NotesView() {
                         }
                       >
                         {item.done ? (
-                          <CheckSquare size={14} className="success" />
+                          <CheckSquare size={17} className="success" />
                         ) : (
-                          <X size={14} className="muted" />
+                          <X size={17} className="muted" />
                         )}
                         <span className={item.done ? 'done-text' : ''}>{item.text}</span>
                       </button>
@@ -250,7 +250,7 @@ export function NotesView() {
                           })
                         }
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={16} />
                       </button>
                     </div>
                   ))}

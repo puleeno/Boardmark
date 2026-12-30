@@ -283,7 +283,7 @@ export function CardDetailModal({ cardId }: { cardId: string }) {
             style={{ background: project ? hexToColor(project.color) : '#62708F' }}
           />
           <span>{project ? project.name : tr(lang, 'Project')}</span>
-          <ChevronDown size={12} />
+          <ChevronDown size={14} />
         </button>
         <button
           className={`btn btn-chip ${dropdown === 'priority' ? 'active' : ''}`}
@@ -297,13 +297,13 @@ export function CardDetailModal({ cardId }: { cardId: string }) {
             style={{ background: PRIORITY_META[card.priority].color }}
           />
           <span>{tr(lang, PRIORITY_META[card.priority].label)}</span>
-          <ChevronDown size={12} />
+          <ChevronDown size={14} />
         </button>
         <button
           className={`btn btn-sm ${card.is_completed ? 'btn-primary' : 'btn-ghost'}`}
           onClick={toggleDone}
         >
-          <CheckCircle2 size={13} />{' '}
+          <CheckCircle2 size={16} />{' '}
           {tr(lang, card.is_completed ? 'Done' : 'Mark done')}
         </button>
       </div>
@@ -319,10 +319,10 @@ export function CardDetailModal({ cardId }: { cardId: string }) {
       footer={
         <div className="modal-foot-row">
           <button className="btn btn-ghost btn-sm" onClick={archiveCard}>
-            <Archive size={13} /> {tr(lang, card.archived ? 'Restore' : 'Archive')}
+            <Archive size={16} /> {tr(lang, card.archived ? 'Restore' : 'Archive')}
           </button>
           <button className="btn btn-danger btn-sm" onClick={deleteCard}>
-            <Trash2 size={13} /> {tr(lang, 'Delete card')}
+            <Trash2 size={16} /> {tr(lang, 'Delete card')}
           </button>
           <span className="header-spacer" />
           <button className="btn btn-primary" onClick={saveChanges}>
@@ -348,7 +348,7 @@ export function CardDetailModal({ cardId }: { cardId: string }) {
                     <span className="dot" style={{ background: '#62708F' }} />
                     <span>{tr(lang, 'No project')}</span>
                     <span className="header-spacer" />
-                    {card.project_id === '' && <Check size={14} className="accent-text" />}
+                    {card.project_id === '' && <Check size={17} className="accent-text" />}
                   </button>
                 )}
                 {ddMatchedProjects.map((p) => (
@@ -360,7 +360,7 @@ export function CardDetailModal({ cardId }: { cardId: string }) {
                     <span className="dot" style={{ background: hexToColor(p.color) }} />
                     <span>{p.name}</span>
                     <span className="header-spacer" />
-                    {card.project_id === p.id && <Check size={14} className="accent-text" />}
+                    {card.project_id === p.id && <Check size={17} className="accent-text" />}
                   </button>
                 ))}
                 {!ddNoProject && ddMatchedProjects.length === 0 && (
@@ -378,7 +378,7 @@ export function CardDetailModal({ cardId }: { cardId: string }) {
                     <span className="dot" style={{ background: PRIORITY_META[p].color }} />
                     <span>{tr(lang, PRIORITY_META[p].label)}</span>
                     <span className="header-spacer" />
-                    {card.priority === p && <Check size={14} className="accent-text" />}
+                    {card.priority === p && <Check size={17} className="accent-text" />}
                   </button>
                 ))}
                 {ddMatchedPriorities.length === 0 && (
@@ -464,9 +464,9 @@ export function CardDetailModal({ cardId }: { cardId: string }) {
                 <div className="checklist-row" key={item.id}>
                   <button className="checklist-toggle" onClick={() => toggleChecklist(item.id)}>
                     {item.done ? (
-                      <CheckCircle2 size={14} className="success" />
+                      <CheckCircle2 size={17} className="success" />
                     ) : (
-                      <X size={14} className="muted" />
+                      <X size={17} className="muted" />
                     )}
                     <span className={item.done ? 'done-text' : ''}>{item.text}</span>
                   </button>
@@ -475,7 +475,7 @@ export function CardDetailModal({ cardId }: { cardId: string }) {
                     title={tr(lang, 'Delete')}
                     onClick={() => deleteChecklist(item.id)}
                   >
-                    <Trash2 size={13} />
+                    <Trash2 size={16} />
                   </button>
                 </div>
               ))}
@@ -753,7 +753,7 @@ export function LabelManagerModal() {
           </button>
           <span className="header-spacer" />
           <button className="btn btn-primary" disabled={!name.trim()} onClick={addLabel}>
-            <Plus size={14} /> {tr(lang, 'Add label')}
+            <Plus size={17} /> {tr(lang, 'Add label')}
           </button>
         </div>
       }
@@ -773,14 +773,14 @@ export function LabelManagerModal() {
                 title={tr(lang, 'Edit label')}
                 onClick={() => openModal({ type: 'labelForm', id: l.id })}
               >
-                <Pencil size={13} />
+                <Pencil size={16} />
               </button>
               <button
                 className="icon-btn danger"
                 title={tr(lang, 'Delete')}
                 onClick={() => deleteLabel(l.id)}
               >
-                <Trash2 size={13} />
+                <Trash2 size={16} />
               </button>
             </div>
           );
@@ -938,7 +938,7 @@ export function ProjectFormModal({ id }: { id?: string }) {
         <div className="modal-foot-row">
           {id && (
             <button className="btn btn-danger btn-sm" onClick={remove}>
-              <Trash2 size={13} /> {tr(lang, 'Delete')}
+              <Trash2 size={16} /> {tr(lang, 'Delete')}
             </button>
           )}
           <span className="header-spacer" />
@@ -1050,7 +1050,7 @@ export function ListFormModal({ id }: { id: string }) {
             {tr(lang, list.archived ? 'Restore' : 'Archive')}
           </button>
           <button className="btn btn-danger btn-sm" onClick={remove}>
-            <Trash2 size={13} /> {tr(lang, 'Delete list')}
+            <Trash2 size={16} /> {tr(lang, 'Delete list')}
           </button>
           <span className="header-spacer" />
           <button className="btn btn-ghost" onClick={closeModal}>
@@ -1156,10 +1156,10 @@ export function ArchivedModal() {
                   className="btn btn-ghost btn-sm accent-text"
                   onClick={() => restoreCard(card.id)}
                 >
-                  <RotateCcw size={12} /> {tr(lang, 'Restore')}
+                  <RotateCcw size={14} /> {tr(lang, 'Restore')}
                 </button>
                 <button className="icon-btn danger" onClick={() => deleteCard(card.id)}>
-                  <Trash2 size={13} />
+                  <Trash2 size={16} />
                 </button>
               </div>
             );
@@ -1181,10 +1181,10 @@ export function ArchivedModal() {
                   className="btn btn-ghost btn-sm accent-text"
                   onClick={() => restoreList(list.id)}
                 >
-                  <RotateCcw size={12} /> {tr(lang, 'Restore')}
+                  <RotateCcw size={14} /> {tr(lang, 'Restore')}
                 </button>
                 <button className="icon-btn danger" onClick={() => deleteList(list.id)}>
-                  <Trash2 size={13} />
+                  <Trash2 size={16} />
                 </button>
               </div>
             );
@@ -1218,13 +1218,13 @@ export function CardMenuModal({ id }: { id: string }) {
           className="menu-item"
           onClick={() => openModal({ type: 'cardDetail', id })}
         >
-          <Kanban size={15} className="accent-text" /> {tr(lang, 'Open details')}
+          <Kanban size={18} className="accent-text" /> {tr(lang, 'Open details')}
         </button>
         <button
           className="menu-item"
           onClick={() => openModal({ type: 'moveCard', id })}
         >
-          <Kanban size={15} /> {tr(lang, 'Move to list')}
+          <Kanban size={18} /> {tr(lang, 'Move to list')}
         </button>
         <button
           className="menu-item"
@@ -1238,7 +1238,7 @@ export function CardMenuModal({ id }: { id: string }) {
             })
           }
         >
-          <Check size={15} />{' '}
+          <Check size={18} />{' '}
           {tr(lang, card.is_completed ? 'Reopen' : 'Mark done')}
         </button>
         <button
@@ -1254,7 +1254,7 @@ export function CardMenuModal({ id }: { id: string }) {
             closeModal();
           }}
         >
-          <Archive size={15} /> {tr(lang, card.archived ? 'Restore' : 'Archive')}
+          <Archive size={18} /> {tr(lang, card.archived ? 'Restore' : 'Archive')}
         </button>
         <button
           className="menu-item danger"
@@ -1267,7 +1267,7 @@ export function CardMenuModal({ id }: { id: string }) {
             closeModal();
           }}
         >
-          <Trash2 size={15} /> {tr(lang, 'Delete card')}
+          <Trash2 size={18} /> {tr(lang, 'Delete card')}
         </button>
       </div>
     </ModalShell>
@@ -1315,12 +1315,12 @@ export function MoveCardModal({ id }: { id: string }) {
               className="menu-item"
               onClick={() => moveTo(list.id)}
             >
-              <Kanban size={15} className={active ? 'accent-text' : ''} />
+              <Kanban size={18} className={active ? 'accent-text' : ''} />
               <span className="grow">
                 <span className="block">{list.title}</span>
                 <span className="muted tiny">{trf(lang, '{0} cards', [count])}</span>
               </span>
-              {active && <Check size={15} className="accent-text" />}
+              {active && <Check size={18} className="accent-text" />}
             </button>
           );
         })}

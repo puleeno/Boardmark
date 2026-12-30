@@ -70,7 +70,7 @@ export function CalendarView() {
               className="btn btn-primary btn-sm"
               onClick={() => patchUi({ viewMode: 'board' })}
             >
-              <LayoutGrid size={13} /> {tr(lang, 'Back to board')}
+              <LayoutGrid size={16} /> {tr(lang, 'Back to board')}
             </button>
           </div>
         </div>

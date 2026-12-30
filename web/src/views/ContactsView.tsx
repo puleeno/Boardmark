@@ -46,12 +46,12 @@ function ContactCard({ contact }: { contact: Contact }) {
           {contact.nickname && <div className="accent-text small">@{contact.nickname}</div>}
           {contact.company && (
             <div className="meta-line">
-              <FolderOpen size={11} /> {contact.company}
+              <FolderOpen size={14} /> {contact.company}
             </div>
           )}
           {contact.address && (
             <div className="meta-line">
-              <StickyNote size={11} /> {contact.address}
+              <StickyNote size={14} /> {contact.address}
             </div>
           )}
         </div>
@@ -62,7 +62,7 @@ function ContactCard({ contact }: { contact: Contact }) {
             onClick={toggleFavorite}
           >
             <Pin
-              size={13}
+              size={16}
               fill={contact.favorite ? '#8B7CFF' : 'none'}
               color={contact.favorite ? '#8B7CFF' : undefined}
             />
@@ -72,10 +72,10 @@ function ContactCard({ contact }: { contact: Contact }) {
             title={tr(lang, 'Edit')}
             onClick={() => openModal({ type: 'contactForm', id: contact.id })}
           >
-            <Pencil size={13} />
+            <Pencil size={16} />
           </button>
           <button className="icon-btn danger" title={tr(lang, 'Delete')} onClick={remove}>
-            <Trash2 size={13} />
+            <Trash2 size={16} />
           </button>
         </div>
       </div>
@@ -92,7 +92,7 @@ function ContactCard({ contact }: { contact: Contact }) {
                 <span className="muted tiny">{tr(lang, CONTACT_CHANNEL_LABEL[ch])}</span>
                 <span className="header-spacer" />
                 <span className="accent-text small truncate">{value}</span>
-                <ExternalLink size={11} className="muted" />
+                <ExternalLink size={14} className="muted" />
               </>
             );
             if (!url) return <div className="channel-row" key={ch}>{content}</div>;
@@ -185,7 +185,7 @@ export function ContactsView() {
               className="btn btn-primary btn-sm"
               onClick={() => openModal({ type: 'contactForm' })}
             >
-              <Plus size={14} /> {tr(lang, 'New contact')}
+              <Plus size={17} /> {tr(lang, 'New contact')}
             </button>
           </div>
         </div>
@@ -202,7 +202,7 @@ export function ContactsView() {
               className="btn btn-primary"
               onClick={() => openModal({ type: 'contactForm' })}
             >
-              <Plus size={14} /> {tr(lang, 'Create first contact')}
+              <Plus size={17} /> {tr(lang, 'Create first contact')}
             </button>
           </div>
         ) : (

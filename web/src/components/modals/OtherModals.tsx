@@ -119,7 +119,7 @@ export function BookmarkFormModal({ id }: { id?: string }) {
         <div className="modal-foot-row">
           {id && (
             <button className="btn btn-danger btn-sm" onClick={remove}>
-              <Trash2 size={13} /> {tr(lang, 'Delete')}
+              <Trash2 size={16} /> {tr(lang, 'Delete')}
             </button>
           )}
           <span className="header-spacer" />
@@ -277,7 +277,7 @@ export function CollectionFormModal({ id }: { id?: string }) {
         <div className="modal-foot-row">
           {id && (
             <button className="btn btn-danger btn-sm" onClick={remove}>
-              <Trash2 size={13} /> {tr(lang, 'Delete')}
+              <Trash2 size={16} /> {tr(lang, 'Delete')}
             </button>
           )}
           <span className="header-spacer" />
@@ -333,10 +333,10 @@ export function BookmarkMenuModal({ id }: { id: string }) {
     >
       <div className="menu-list">
         <a className="menu-item" href={bm.url} target="_blank" rel="noopener noreferrer" onClick={closeModal}>
-          <ExternalLink size={15} className="accent-text" /> {tr(lang, 'Open link')}
+          <ExternalLink size={18} className="accent-text" /> {tr(lang, 'Open link')}
         </a>
         <button className="menu-item" onClick={() => openModal({ type: 'bookmarkForm', id })}>
-          <BookmarkIcon size={15} /> {tr(lang, 'Edit')}
+          <BookmarkIcon size={18} /> {tr(lang, 'Edit')}
         </button>
         <button
           className="menu-item"
@@ -350,7 +350,7 @@ export function BookmarkMenuModal({ id }: { id: string }) {
             })
           }
         >
-          <Star size={15} /> {tr(lang, bm.favorite ? 'Unfavorite' : 'Favorite')}
+          <Star size={18} /> {tr(lang, bm.favorite ? 'Unfavorite' : 'Favorite')}
         </button>
         <button
           className="menu-item"
@@ -365,7 +365,7 @@ export function BookmarkMenuModal({ id }: { id: string }) {
             closeModal();
           }}
         >
-          <Archive size={15} /> {tr(lang, bm.archived ? 'Restore' : 'Archive')}
+          <Archive size={18} /> {tr(lang, bm.archived ? 'Restore' : 'Archive')}
         </button>
         <button
           className="menu-item danger"
@@ -376,7 +376,7 @@ export function BookmarkMenuModal({ id }: { id: string }) {
             closeModal();
           }}
         >
-          <Trash2 size={15} /> {tr(lang, 'Delete')}
+          <Trash2 size={18} /> {tr(lang, 'Delete')}
         </button>
       </div>
     </ModalShell>
@@ -412,7 +412,7 @@ export function NoteMenuModal({ id }: { id: string }) {
             })
           }
         >
-          <Pin size={15} /> {tr(lang, note.pinned ? 'Unpin' : 'Pin')}
+          <Pin size={18} /> {tr(lang, note.pinned ? 'Unpin' : 'Pin')}
         </button>
         <button
           className="menu-item danger"
@@ -424,7 +424,7 @@ export function NoteMenuModal({ id }: { id: string }) {
             closeModal();
           }}
         >
-          <Trash2 size={15} /> {tr(lang, 'Delete note')}
+          <Trash2 size={18} /> {tr(lang, 'Delete note')}
         </button>
       </div>
     </ModalShell>
@@ -514,7 +514,7 @@ export function CommandPaletteModal() {
         key: `card-${c.id}`,
         group: 'cards',
         label: trf(lang, 'Card: {0}', [c.title]),
-        icon: <Kanban size={14} className="accent-text" />,
+        icon: <Kanban size={17} className="accent-text" />,
         onPick: () => pickCard(c.id),
       });
   }
@@ -524,7 +524,7 @@ export function CommandPaletteModal() {
         key: `bm-${b.id}`,
         group: 'bookmarks',
         label: trf(lang, 'Bookmark: {0} ({1})', [b.title, b.domain]),
-        icon: <BookmarkIcon size={14} className="accent-text" />,
+        icon: <BookmarkIcon size={17} className="accent-text" />,
         onPick: () => pickBookmark(b),
       });
   }
@@ -534,7 +534,7 @@ export function CommandPaletteModal() {
         key: `note-${n.id}`,
         group: 'notes',
         label: trf(lang, 'Note: {0}', [n.title || tr(lang, 'Untitled note')]),
-        icon: <StickyNote size={14} className="accent-text" />,
+        icon: <StickyNote size={17} className="accent-text" />,
         onPick: () => pickNote(n.id),
       });
   }
@@ -544,7 +544,7 @@ export function CommandPaletteModal() {
         key: `proj-${p.id}`,
         group: 'projects',
         label: trf(lang, 'Project: {0}', [p.name]),
-        icon: <FolderOpen size={14} className="accent-text" />,
+        icon: <FolderOpen size={17} className="accent-text" />,
         onPick: () => pickProject(p.id),
       });
   }
@@ -554,7 +554,7 @@ export function CommandPaletteModal() {
         key: `contact-${c.id}`,
         group: 'contacts',
         label: trf(lang, 'Contact: {0}', [c.name]),
-        icon: <Users size={14} className="accent-text" />,
+        icon: <Users size={17} className="accent-text" />,
         onPick: () => pickContact(c.id),
       });
   }
@@ -564,7 +564,7 @@ export function CommandPaletteModal() {
         key: `account-${a.id}`,
         group: 'accounts',
         label: trf(lang, 'Account: {0}', [a.name]),
-        icon: <KeyRound size={14} className="accent-text" />,
+        icon: <KeyRound size={17} className="accent-text" />,
         onPick: () => pickAccount(a.id),
       });
   }
@@ -579,7 +579,7 @@ export function CommandPaletteModal() {
           key: `ai-card-${id}`,
           group: 'ai',
           label: trf(lang, 'Card: {0}', [c.title]),
-          icon: <Kanban size={14} className="accent-text" />,
+          icon: <Kanban size={17} className="accent-text" />,
           onPick: () => pickCard(id),
         });
     }
@@ -591,7 +591,7 @@ export function CommandPaletteModal() {
           key: `ai-bm-${id}`,
           group: 'ai',
           label: trf(lang, 'Bookmark: {0} ({1})', [b.title, b.domain]),
-          icon: <BookmarkIcon size={14} className="accent-text" />,
+          icon: <BookmarkIcon size={17} className="accent-text" />,
           onPick: () => pickBookmark(b),
         });
     }
@@ -603,7 +603,7 @@ export function CommandPaletteModal() {
           key: `ai-note-${id}`,
           group: 'ai',
           label: trf(lang, 'Note: {0}', [n.title || tr(lang, 'Untitled note')]),
-          icon: <StickyNote size={14} className="accent-text" />,
+          icon: <StickyNote size={17} className="accent-text" />,
           onPick: () => pickNote(id),
         });
     }
@@ -615,7 +615,7 @@ export function CommandPaletteModal() {
           key: `ai-proj-${id}`,
           group: 'ai',
           label: trf(lang, 'Project: {0}', [p.name]),
-          icon: <FolderOpen size={14} className="accent-text" />,
+          icon: <FolderOpen size={17} className="accent-text" />,
           onPick: () => pickProject(id),
         });
     }
@@ -627,7 +627,7 @@ export function CommandPaletteModal() {
           key: `ai-contact-${id}`,
           group: 'ai',
           label: trf(lang, 'Contact: {0}', [c.name]),
-          icon: <Users size={14} className="accent-text" />,
+          icon: <Users size={17} className="accent-text" />,
           onPick: () => pickContact(id),
         });
     }
@@ -639,7 +639,7 @@ export function CommandPaletteModal() {
           key: `ai-account-${id}`,
           group: 'ai',
           label: trf(lang, 'Account: {0}', [a.name]),
-          icon: <KeyRound size={14} className="accent-text" />,
+          icon: <KeyRound size={17} className="accent-text" />,
           onPick: () => pickAccount(id),
         });
     }
@@ -812,7 +812,7 @@ export function ContactFormModal({ id }: { id?: string }) {
         <div className="modal-foot-row">
           {id && (
             <button className="btn btn-danger btn-sm" onClick={remove}>
-              <Trash2 size={13} /> {tr(lang, 'Delete')}
+              <Trash2 size={16} /> {tr(lang, 'Delete')}
             </button>
           )}
           <span className="header-spacer" />
@@ -864,7 +864,7 @@ export function ContactFormModal({ id }: { id?: string }) {
         className={`btn btn-chip ${form.favorite ? 'active' : ''}`}
         onClick={() => set('favorite', !form.favorite)}
       >
-        <Pin size={13} /> {tr(lang, form.favorite ? 'Unfavorite' : 'Favorite')}
+        <Pin size={16} /> {tr(lang, form.favorite ? 'Unfavorite' : 'Favorite')}
       </button>
       <div className="field">
         <span className="field-label">{tr(lang, 'Color')}</span>
@@ -1093,7 +1093,7 @@ export function AccountFormModal({ id }: { id?: string }) {
         <div className="modal-foot-row">
           {id && (
             <button className="btn btn-danger btn-sm" onClick={remove}>
-              <Trash2 size={13} /> {tr(lang, 'Delete')}
+              <Trash2 size={16} /> {tr(lang, 'Delete')}
             </button>
           )}
           <span className="header-spacer" />
@@ -1183,7 +1183,7 @@ export function AccountFormModal({ id }: { id?: string }) {
         className={`btn btn-chip ${form.favorite ? 'active' : ''}`}
         onClick={() => set('favorite', !form.favorite)}
       >
-        <Pin size={13} /> {tr(lang, form.favorite ? 'Unfavorite' : 'Favorite')}
+        <Pin size={16} /> {tr(lang, form.favorite ? 'Unfavorite' : 'Favorite')}
       </button>
       {error && <div className="form-error">{error}</div>}
     </ModalShell>
@@ -1239,14 +1239,14 @@ export function AccountTypesModal() {
                 title={tr(lang, 'Edit')}
                 onClick={() => openModal({ type: 'accountTypeForm', id: t.id })}
               >
-                <Pencil size={13} />
+                <Pencil size={16} />
               </button>
               <button
                 className="icon-btn danger"
                 title={tr(lang, 'Delete')}
                 onClick={() => remove(t.id)}
               >
-                <Trash2 size={13} />
+                <Trash2 size={16} />
               </button>
             </div>
           );
@@ -1448,7 +1448,7 @@ export function AccountSettingsModal() {
             type="submit"
             disabled={emailBusy || !email.trim() || !emailPassword}
           >
-            {emailBusy ? <Loader2 size={15} className="spin" /> : null}
+            {emailBusy ? <Loader2 size={18} className="spin" /> : null}
             {tr(lang, 'Change email')}
           </button>
         </div>
@@ -1493,7 +1493,7 @@ export function AccountSettingsModal() {
             type="submit"
             disabled={pwBusy || !currentPassword || !newPassword || !confirmPassword}
           >
-            {pwBusy ? <Loader2 size={15} className="spin" /> : null}
+            {pwBusy ? <Loader2 size={18} className="spin" /> : null}
             {tr(lang, 'Change password')}
           </button>
         </div>

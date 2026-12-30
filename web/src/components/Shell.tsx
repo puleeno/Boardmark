@@ -69,7 +69,7 @@ export function Header() {
             className={`nav-pill ${ui.section === id ? 'active' : ''}`}
             onClick={() => patchUi({ section: id })}
           >
-            <Icon size={15} />
+            <Icon size={18} />
             <span>{tr(lang, label)}</span>
           </button>
         ))}
@@ -82,7 +82,7 @@ export function Header() {
         onClick={() => openModal({ type: 'commandPalette' })}
         title="⌘K"
       >
-        <Search size={14} />
+        <Search size={17} />
         <span className="nav-label">{tr(lang, 'Search')}</span>
         <span className="kbd">⌘K</span>
       </button>
@@ -108,14 +108,14 @@ export function Header() {
         onClick={toggleTheme}
         title="Theme"
       >
-        {data.dark_mode ? <Sun size={15} /> : <Moon size={15} />}
+        {data.dark_mode ? <Sun size={18} /> : <Moon size={18} />}
       </button>
       <button
         className="nav-pill icon-only desktop-only"
         onClick={() => void logout()}
         title={tr(lang, 'Sign out')}
       >
-        <LogOut size={15} />
+        <LogOut size={18} />
       </button>
 
       <button
@@ -123,14 +123,14 @@ export function Header() {
         onClick={() => openModal({ type: 'commandPalette' })}
         aria-label={tr(lang, 'Search')}
       >
-        <Search size={17} />
+        <Search size={20} />
       </button>
       <button
         className="nav-pill icon-only mobile-only"
         onClick={() => setMenuOpen((v) => !v)}
         aria-label="Menu"
       >
-        {menuOpen ? <X size={17} /> : <Menu size={17} />}
+        {menuOpen ? <X size={20} /> : <Menu size={20} />}
       </button>
 
       {menuOpen && (
@@ -149,11 +149,11 @@ export function Header() {
               openModal({ type: 'accountSettings' });
             }}
           >
-            <Settings size={15} />
+            <Settings size={18} />
             <span>{tr(lang, 'Account settings')}</span>
           </button>
           <button className="menu-row" onClick={toggleTheme}>
-            {data.dark_mode ? <Sun size={15} /> : <Moon size={15} />}
+            {data.dark_mode ? <Sun size={18} /> : <Moon size={18} />}
             <span>{data.dark_mode ? 'Light mode' : 'Dark mode'}</span>
           </button>
           <button className="menu-row" onClick={toggleLang}>
@@ -167,7 +167,7 @@ export function Header() {
               void logout();
             }}
           >
-            <LogOut size={15} />
+            <LogOut size={18} />
             <span>{tr(lang, 'Sign out')}</span>
           </button>
         </div>
@@ -186,7 +186,7 @@ export function BottomNav() {
           className={`bottom-nav-item ${ui.section === id ? 'active' : ''}`}
           onClick={() => patchUi({ section: id })}
         >
-          <Icon size={19} />
+          <Icon size={22} />
           <span>{tr(lang, label)}</span>
         </button>
       ))}

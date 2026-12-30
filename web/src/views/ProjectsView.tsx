@@ -29,13 +29,13 @@ export function ProjectsView() {
               className="btn btn-ghost btn-sm"
               onClick={() => openModal({ type: 'trelloImport' })}
             >
-              <Kanban size={14} /> {tr(lang, 'Import Trello')}
+              <Kanban size={17} /> {tr(lang, 'Import Trello')}
             </button>
             <button
               className="btn btn-primary btn-sm"
               onClick={() => openModal({ type: 'projectForm' })}
             >
-              <Plus size={14} /> {tr(lang, 'New project')}
+              <Plus size={17} /> {tr(lang, 'New project')}
             </button>
           </div>
         </div>
@@ -51,7 +51,7 @@ export function ProjectsView() {
               className="btn btn-primary"
               onClick={() => openModal({ type: 'projectForm' })}
             >
-              <Plus size={14} /> {tr(lang, 'Create first project')}
+              <Plus size={17} /> {tr(lang, 'Create first project')}
             </button>
           </div>
         ) : (
@@ -95,7 +95,7 @@ export function ProjectsView() {
                         title={tr(lang, 'Delete')}
                         onClick={() => deleteProject(proj.id)}
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={17} />
                       </button>
                     )}
                   </div>

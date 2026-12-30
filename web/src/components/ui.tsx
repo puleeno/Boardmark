@@ -65,7 +65,7 @@ export function ModalShell({
           <div className="modal-head modal-head-custom">
             {header}
             <button className="icon-btn" onClick={onClose} aria-label={tr(lang, 'Close')}>
-              <X size={16} />
+              <X size={20} />
             </button>
           </div>
         ) : (
@@ -77,7 +77,7 @@ export function ModalShell({
             <div className="modal-head-actions">
               <span className="modal-hint">{tr(lang, '⏎ save · esc close')}</span>
               <button className="icon-btn" onClick={onClose} aria-label={tr(lang, 'Close')}>
-                <X size={16} />
+                <X size={20} />
               </button>
             </div>
           </div>
@@ -215,7 +215,7 @@ export function AttachmentSection({
     <div className="attachments">
       <div className="attachments-head">
         <div className="attachments-title">
-          <Paperclip size={13} />
+          <Paperclip size={16} />
           <span>{tr(lang, 'Attachments')}</span>
           <span className="muted small">{attachments.length}</span>
         </div>
@@ -226,7 +226,7 @@ export function AttachmentSection({
             disabled={disabled}
             onClick={() => imageInputRef.current?.click()}
           >
-            <ImageIcon size={13} /> {tr(lang, 'Attach image')}
+            <ImageIcon size={16} /> {tr(lang, 'Attach image')}
           </button>
           <button
             type="button"
@@ -235,7 +235,7 @@ export function AttachmentSection({
             title="Stored in Cloudflare R2"
             onClick={() => fileInputRef.current?.click()}
           >
-            <HardDrive size={13} /> Important file
+            <HardDrive size={16} /> Important file
           </button>
         </div>
         <input
@@ -277,7 +277,7 @@ export function AttachmentSection({
                     <img src={att.url} alt={att.file_name} loading="lazy" />
                   ) : (
                     <span className="attachment-file-icon">
-                      <HardDrive size={22} />
+                      <HardDrive size={26} />
                       <span>{tr(lang, 'Important file')}</span>
                     </span>
                   )}
@@ -297,7 +297,7 @@ export function AttachmentSection({
                       rel="noopener noreferrer"
                       title={tr(lang, 'Open original')}
                     >
-                      <ExternalLink size={12} />
+                      <ExternalLink size={14} />
                     </a>
                     <button
                       type="button"
@@ -305,7 +305,7 @@ export function AttachmentSection({
                       title={tr(lang, 'Delete')}
                       onClick={() => remove(att)}
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
                 </div>
@@ -319,7 +319,7 @@ export function AttachmentSection({
         <div className="pending-uploads">
           {pending.map((p) => (
             <div className="pending-upload" key={p.id}>
-              <Loader2 size={13} className="spin" />
+              <Loader2 size={16} className="spin" />
               <span className="truncate">{p.name}</span>
               <span className="muted tiny">
                 {tr(lang, 'Uploading…')} {p.kind === 'r2' ? '· R2' : '· Catbox'}
@@ -391,13 +391,13 @@ export function Lightbox() {
               target="_blank"
               rel="noopener noreferrer"
             >
-              <ExternalLink size={13} /> {tr(lang, 'Open original')}
+              <ExternalLink size={16} /> {tr(lang, 'Open original')}
             </a>
             <button className="icon-btn light" title={tr(lang, 'Delete')} onClick={removeCurrent}>
-              <Trash2 size={15} />
+              <Trash2 size={18} />
             </button>
             <button className="icon-btn light" title={tr(lang, 'Close')} onClick={close}>
-              <X size={16} />
+              <X size={20} />
             </button>
           </div>
         </div>
@@ -409,27 +409,27 @@ export function Lightbox() {
               <HardDrive size={42} />
               <span>{tr(lang, 'Preview unavailable')}</span>
               <a className="btn btn-ghost btn-sm" href={att.url} target="_blank" rel="noopener noreferrer">
-                <ExternalLink size={13} /> {tr(lang, 'Open original')}
+                <ExternalLink size={16} /> {tr(lang, 'Open original')}
               </a>
             </div>
           )}
           {total > 1 && (
             <>
               <button className="lightbox-nav prev" onClick={prev} aria-label={tr(lang, 'Prev')}>
-                <ChevronLeft size={22} />
+                <ChevronLeft size={26} />
               </button>
               <button className="lightbox-nav next" onClick={next} aria-label={tr(lang, 'Next')}>
-                <ChevronRight size={22} />
+                <ChevronRight size={26} />
               </button>
             </>
           )}
         </div>
         <div className="lightbox-bottom">
           <button className="btn btn-ghost btn-sm light" onClick={prev} disabled={total <= 1}>
-            <ChevronLeft size={15} /> {tr(lang, 'Prev')}
+            <ChevronLeft size={18} /> {tr(lang, 'Prev')}
           </button>
           <button className="btn btn-ghost btn-sm light" onClick={next} disabled={total <= 1}>
-            {tr(lang, 'Next')} <ChevronRight size={15} />
+            {tr(lang, 'Next')} <ChevronRight size={18} />
           </button>
         </div>
       </div>
@@ -546,7 +546,7 @@ export function LoginScreen() {
             className="btn btn-primary btn-block"
             disabled={busy || !email.trim() || !password}
           >
-            {busy ? <Loader2 size={16} className="spin" /> : null}
+            {busy ? <Loader2 size={20} className="spin" /> : null}
             {tr(lang, 'Sign in')}
           </button>
           <p className="muted tiny">
@@ -565,7 +565,7 @@ export function LoadingScreen() {
   return (
     <div className="loading-screen">
       <img src="/icons/icon-192.png" alt="" className="loading-logo" />
-      <Loader2 size={20} className="spin muted" />
+      <Loader2 size={24} className="spin muted" />
       <span className="muted small">Loading workspace…</span>
     </div>
   );

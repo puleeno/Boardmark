@@ -128,7 +128,7 @@ export function AccountsView() {
               onClick={() => toggleFavorite(account.id)}
             >
               <Pin
-                size={13}
+                size={16}
                 fill={account.favorite ? '#8B7CFF' : 'none'}
                 color={account.favorite ? '#8B7CFF' : undefined}
               />
@@ -138,10 +138,10 @@ export function AccountsView() {
               title={tr(lang, 'Edit')}
               onClick={() => openModal({ type: 'accountForm', id: account.id })}
             >
-              <Pencil size={13} />
+              <Pencil size={16} />
             </button>
             <button className="icon-btn danger" title={tr(lang, 'Delete')} onClick={() => remove(account.id)}>
-              <Trash2 size={13} />
+              <Trash2 size={16} />
             </button>
           </div>
         </div>
@@ -156,7 +156,7 @@ export function AccountsView() {
                 title="Copy username"
                 onClick={() => void copyText(account.username)}
               >
-                <Copy size={12} />
+                <Copy size={14} />
               </button>
             </div>
           )}
@@ -167,18 +167,18 @@ export function AccountsView() {
               target="_blank"
               rel="noopener noreferrer"
             >
-              <ExternalLink size={11} />
+              <ExternalLink size={14} />
               <span className="truncate">{account.url}</span>
             </a>
           )}
           {account.app && (
             <div className="meta-line">
-              <Settings size={11} /> {account.app}
+              <Settings size={14} /> {account.app}
             </div>
           )}
           {account.password_hint && (
             <div className="meta-line">
-              <StickyNote size={11} /> {account.password_hint}
+              <StickyNote size={14} /> {account.password_hint}
             </div>
           )}
           {account.attachments.length > 0 && (
@@ -202,14 +202,14 @@ export function AccountsView() {
                 <span className="password-text selectable">{ui.revealedPassword}</span>
                 <span className="header-spacer" />
                 <button className="icon-btn" title="Hide" onClick={() => void reveal(account.id)}>
-                  <EyeOff size={13} />
+                  <EyeOff size={16} />
                 </button>
                 <button
                   className="icon-btn"
                   title="Copy password"
                   onClick={() => void copyText(ui.revealedPassword)}
                 >
-                  <Copy size={12} />
+                  <Copy size={14} />
                 </button>
               </>
             ) : (
@@ -217,14 +217,14 @@ export function AccountsView() {
                 <span className="muted small">••••••••</span>
                 <span className="header-spacer" />
                 <button className="icon-btn" title="Reveal" onClick={() => void reveal(account.id)}>
-                  <Eye size={13} />
+                  <Eye size={16} />
                 </button>
                 <button
                   className="icon-btn"
                   title="Copy password"
                   onClick={() => void copySecret(account.password)}
                 >
-                  <Copy size={12} />
+                  <Copy size={14} />
                 </button>
               </>
             )}
@@ -235,7 +235,7 @@ export function AccountsView() {
                 className="btn btn-ghost btn-xs"
                 onClick={() => void copySecret(account.backup_codes)}
               >
-                <KeyRound size={11} /> {tr(lang, 'Backup codes')}
+                <KeyRound size={14} /> {tr(lang, 'Backup codes')}
               </button>
             )}
             {account.login_code && (
@@ -243,7 +243,7 @@ export function AccountsView() {
                 className="btn btn-ghost btn-xs"
                 onClick={() => void copySecret(account.login_code)}
               >
-                <KeyRound size={11} /> {tr(lang, 'Login code')}
+                <KeyRound size={14} /> {tr(lang, 'Login code')}
               </button>
             )}
           </div>
@@ -298,13 +298,13 @@ export function AccountsView() {
               className="btn btn-ghost btn-sm"
               onClick={() => openModal({ type: 'accountTypes' })}
             >
-              <FolderOpen size={13} /> {tr(lang, 'Manage types')}
+              <FolderOpen size={16} /> {tr(lang, 'Manage types')}
             </button>
             <button
               className="btn btn-primary btn-sm"
               onClick={() => openModal({ type: 'accountForm' })}
             >
-              <Plus size={14} /> {tr(lang, 'New account')}
+              <Plus size={17} /> {tr(lang, 'New account')}
             </button>
           </div>
         </div>
@@ -321,7 +321,7 @@ export function AccountsView() {
               className="btn btn-primary"
               onClick={() => openModal({ type: 'accountForm' })}
             >
-              <Plus size={14} /> {tr(lang, 'Create first account')}
+              <Plus size={17} /> {tr(lang, 'Create first account')}
             </button>
           </div>
         ) : (

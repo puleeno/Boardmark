@@ -94,13 +94,13 @@ function CardVisual({
                 card.checklist_done === card.checklist_total ? 'success' : ''
               }`}
             >
-              <CheckSquare size={12} />
+              <CheckSquare size={14} />
               {card.checklist_done}/{card.checklist_total}
             </span>
           )}
           {card.comment_count > 0 && (
             <span className="meta-item">
-              <MessageSquare size={12} />
+              <MessageSquare size={14} />
               {card.comment_count}
             </span>
           )}
@@ -472,32 +472,32 @@ export function KanbanView() {
               className={`seg-btn ${ui.viewMode === 'board' ? 'active' : ''}`}
               onClick={() => patchUi({ viewMode: 'board' })}
             >
-              <LayoutGrid size={13} /> {tr(lang, 'Board')}
+              <LayoutGrid size={16} /> {tr(lang, 'Board')}
             </button>
             <button
               className={`seg-btn ${ui.viewMode === 'calendar' ? 'active' : ''}`}
               onClick={() => patchUi({ viewMode: 'calendar' })}
             >
-              <CalendarIcon size={13} /> {tr(lang, 'Calendar')}
+              <CalendarIcon size={16} /> {tr(lang, 'Calendar')}
             </button>
           </div>
           <button
             className="btn btn-ghost btn-sm"
             onClick={() => openModal({ type: 'archived' })}
           >
-            <Archive size={14} /> {tr(lang, 'Archived')} ({archivedCount})
+            <Archive size={17} /> {tr(lang, 'Archived')} ({archivedCount})
           </button>
           <button
             className="btn btn-ghost btn-sm"
             onClick={() => openModal({ type: 'labelManager' })}
           >
-            <Tag size={13} /> {tr(lang, 'Tags')}
+            <Tag size={16} /> {tr(lang, 'Tags')}
           </button>
           <button
             className="btn btn-ghost btn-sm"
             onClick={() => openModal({ type: 'boardSettings' })}
           >
-            <Settings size={14} /> {tr(lang, 'Customize')}
+            <Settings size={17} /> {tr(lang, 'Customize')}
           </button>
         </div>
       </div>
@@ -538,7 +538,7 @@ export function KanbanView() {
                   title="Drag to reorder"
                   onPointerDown={(e) => startListDrag(list.id, e)}
                 >
-                  <GripVertical size={14} />
+                  <GripVertical size={17} />
                 </span>
                 <div className="kanban-col-title">{list.title}</div>
                 <span className="pill count-pill">{countLabel}</span>
@@ -547,14 +547,14 @@ export function KanbanView() {
                   title={tr(lang, 'Edit list')}
                   onClick={() => openModal({ type: 'listForm', id: list.id })}
                 >
-                  <Pencil size={13} />
+                  <Pencil size={16} />
                 </button>
                 <button
                   className="icon-btn"
                   title={tr(lang, 'Delete list')}
                   onClick={() => deleteList(list.id)}
                 >
-                  <X size={14} />
+                  <X size={17} />
                 </button>
               </div>
 
@@ -589,14 +589,14 @@ export function KanbanView() {
                         openModal({ type: 'cardMenu', id: card.id });
                       }}
                     >
-                      <MoreHorizontal size={14} />
+                      <MoreHorizontal size={17} />
                     </button>
                     <span
                       className="card-drag-handle"
                       title="Drag to move"
                       onPointerDown={(e) => startDrag(card.id, e)}
                     >
-                      <GripVertical size={14} />
+                      <GripVertical size={17} />
                     </span>
                   </div>
                 ))}
@@ -651,7 +651,7 @@ export function KanbanView() {
                     patchUi({ addingCardListId: list.id });
                   }}
                 >
-                  <Plus size={14} /> {tr(lang, 'Add card')}
+                  <Plus size={17} /> {tr(lang, 'Add card')}
                 </button>
               )}
             </section>
@@ -697,7 +697,7 @@ export function KanbanView() {
               patchUi({ addingList: true });
             }}
           >
-            <Plus size={15} /> {tr(lang, 'Add list')}
+            <Plus size={18} /> {tr(lang, 'Add list')}
           </button>
         )}
       </div>
@@ -723,7 +723,7 @@ export function KanbanView() {
             style={{ left: listDrag.x - 140, top: listDrag.y - 18 }}
           >
             <div className="kanban-col-head">
-              <GripVertical size={14} />
+              <GripVertical size={17} />
               <div className="kanban-col-title">{list.title}</div>
               <span className="pill count-pill">{countLabel}</span>
             </div>

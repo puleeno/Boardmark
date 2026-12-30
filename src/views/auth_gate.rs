@@ -7,8 +7,15 @@ use crate::theme;
 
 pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     let lang = app.lang();
-    // Left hero panel
-    let hero_img = image("assets/images/login_workspace_hero_1798332411619.jpg")
+    // Left hero panel: nhúng bytes vào binary để app cài đặt không phụ thuộc cwd.
+    static HERO_HANDLE: std::sync::OnceLock<iced::widget::image::Handle> =
+        std::sync::OnceLock::new();
+    let hero_handle = HERO_HANDLE.get_or_init(|| {
+        iced::widget::image::Handle::from_bytes(
+            &include_bytes!("../../assets/images/login_workspace_hero_1798332411619.jpg")[..],
+        )
+    });
+    let hero_img = image(hero_handle.clone())
         .width(Length::Fill)
         .height(Length::Fill)
         .content_fit(iced::ContentFit::Cover);

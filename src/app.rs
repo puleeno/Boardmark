@@ -1077,6 +1077,15 @@ impl BoardmarkApp {
         for att in &self.bm_attachments {
             push(&mut items, att);
         }
+        // Ảnh nền board lưu dưới dạng URL (upload từ web/desktop) cần tải qua cache ảnh.
+        for board in &self.data.boards {
+            let v = &board.background_value;
+            if board.background_type == BackgroundType::Image
+                && (v.starts_with("http://") || v.starts_with("https://"))
+            {
+                items.push((v.clone(), v.clone()));
+            }
+        }
         // Dedup theo cache_key.
         items.sort();
         items.dedup();
@@ -2060,6 +2069,7 @@ impl BoardmarkApp {
             Message::BoardBgSelected(t, v) => {
                 self.board_bg_type = t;
                 self.board_bg_value = v;
+                self.attachments_dirty = true;
             }
             Message::PickBoardBackground => {
                 return Task::perform(
@@ -2076,6 +2086,7 @@ impl BoardmarkApp {
             Message::BoardBackgroundFilePicked(Some(path)) => {
                 self.board_bg_type = BackgroundType::Image;
                 self.board_bg_value = path;
+                self.attachments_dirty = true;
             }
             Message::BoardBackgroundFilePicked(None) => {}
             Message::SaveBoard => {
@@ -3430,13 +3441,20 @@ impl BoardmarkApp {
             Message::AttachmentImageLoaded(url, result) => {
                 match result {
                     Ok(bytes) => {
-                        // Handle là Arc — clone rẻ, iced giữ nguyên texture id.
-                        self.attachment_images.insert(
-                            url,
-                            AttachmentImageState::Ready(
-                                iced::widget::image::Handle::from_bytes(bytes),
-                            ),
-                        );
+                        // Chỉ đánh dấu Ready khi bytes giải mã được: iced sẽ bỏ qua
+                        // ảnh lỗi và làm lệch layer ảnh (icon modal dính lên board).
+                        if image::load_from_memory(&bytes).is_ok() {
+                            // Handle là Arc — clone rẻ, iced giữ nguyên texture id.
+                            self.attachment_images.insert(
+                                url,
+                                AttachmentImageState::Ready(
+                                    iced::widget::image::Handle::from_bytes(bytes),
+                                ),
+                            );
+                        } else {
+                            self.attachment_images
+                                .insert(url, AttachmentImageState::Failed);
+                        }
                     }
                     Err(_) => {
                         self.attachment_images

@@ -431,20 +431,37 @@ pub fn view(app: &BoardmarkApp) -> Element<'_, Message> {
     if let Some(b) = board {
         match b.background_type {
             BackgroundType::Image => {
-                let bg_img = image(b.background_value.as_str())
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .content_fit(iced::ContentFit::Cover);
-                let dim = container(text(" ").size(1))
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .style(|_t| container::Style {
-                        background: Some(iced::Background::Color(Color::from_rgba8(
-                            5, 8, 16, 0.55,
-                        ))),
-                        ..Default::default()
-                    });
-                stack![bg_img, dim, board_area].into()
+                // Chỉ vẽ ảnh nền khi handle chắc chắn giải mã được. Ảnh lỗi
+                // (URL không tải được, file thiếu) làm iced_wgpu lệch batch ảnh
+                // và icon của modal dính lại trên board.
+                let bg_handle = background_image_handle(app, &b.background_value);
+                if let Some(handle) = bg_handle {
+                    let bg_img = image(handle)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .content_fit(iced::ContentFit::Cover);
+                    let dim = container(text(" ").size(1))
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .style(|_t| container::Style {
+                            background: Some(iced::Background::Color(Color::from_rgba8(
+                                5, 8, 16, 0.55,
+                            ))),
+                            ..Default::default()
+                        });
+                    stack![bg_img, dim, board_area].into()
+                } else {
+                    container(board_area)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .style(|_t| container::Style {
+                            background: Some(iced::Background::Color(Color::from_rgb8(
+                                10, 14, 24,
+                            ))),
+                            ..Default::default()
+                        })
+                        .into()
+                }
             }
             BackgroundType::Color | BackgroundType::Gradient => {
                 let bg_color = theme::hex_to_color(&b.background_value);
@@ -488,6 +505,67 @@ fn drop_zone<'a>(card_id: &str, top: bool) -> Element<'a, Message> {
     .width(Length::Fill)
     .height(Length::FillPortion(1))
     .into()
+}
+
+/// Trả về handle ảnh nền hợp lệ cho board, hoặc None để dùng nền màu.
+fn background_image_handle(
+    app: &BoardmarkApp,
+    value: &str,
+) -> Option<iced::widget::image::Handle> {
+    use crate::app::AttachmentImageState;
+    use std::sync::OnceLock;
+
+    if value.starts_with("http://") || value.starts_with("https://") {
+        return match app.attachment_images.get(value) {
+            Some(AttachmentImageState::Ready(handle)) => Some(handle.clone()),
+            _ => None,
+        };
+    }
+
+    // Preset nhúng sẵn trong binary để chạy được từ mọi thư mục (app cài đặt).
+    let bundled: Option<&OnceLock<iced::widget::image::Handle>> = match value {
+        "assets/images/board_cover_mountain_mist_1798332410293.jpg" => {
+            static H: OnceLock<iced::widget::image::Handle> = OnceLock::new();
+            Some(&H)
+        }
+        "assets/images/board_cover_slate_horizon_1798332412763.jpg" => {
+            static H: OnceLock<iced::widget::image::Handle> = OnceLock::new();
+            Some(&H)
+        }
+        "assets/images/board_cover_stone_geometry_1798332413702.jpg" => {
+            static H: OnceLock<iced::widget::image::Handle> = OnceLock::new();
+            Some(&H)
+        }
+        "assets/images/board_cover_sage_shadow_1798332413968.jpg" => {
+            static H: OnceLock<iced::widget::image::Handle> = OnceLock::new();
+            Some(&H)
+        }
+        _ => None,
+    };
+    if let Some(cell) = bundled {
+        let handle = cell.get_or_init(|| {
+            let bytes: &'static [u8] = match value {
+                "assets/images/board_cover_mountain_mist_1798332410293.jpg" => {
+                    include_bytes!("../../assets/images/board_cover_mountain_mist_1798332410293.jpg")
+                }
+                "assets/images/board_cover_slate_horizon_1798332412763.jpg" => {
+                    include_bytes!("../../assets/images/board_cover_slate_horizon_1798332412763.jpg")
+                }
+                "assets/images/board_cover_stone_geometry_1798332413702.jpg" => {
+                    include_bytes!("../../assets/images/board_cover_stone_geometry_1798332413702.jpg")
+                }
+                _ => include_bytes!("../../assets/images/board_cover_sage_shadow_1798332413968.jpg"),
+            };
+            iced::widget::image::Handle::from_bytes(bytes)
+        });
+        return Some(handle.clone());
+    }
+
+    if std::path::Path::new(value).exists() {
+        Some(iced::widget::image::Handle::from_path(value))
+    } else {
+        None
+    }
 }
 
 fn list_ghost_visual<'a>(app: &'a BoardmarkApp, list: &'a BoardList) -> Element<'a, Message> {

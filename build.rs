@@ -5,6 +5,9 @@ use std::process::Command;
 fn main() {
     println!("cargo:rerun-if-changed=.env");
     println!("cargo:rerun-if-changed=resources/app.rc");
+    println!("cargo:rerun-if-changed=ui");
+
+    slint_build::compile("ui/app.slint").unwrap();
 
     let env_path = Path::new(".env");
     if let Ok(content) = fs::read_to_string(env_path) {

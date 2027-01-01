@@ -1,0 +1,122 @@
+export global Theme {
+    in-out property <bool> dark-mode: true;
+
+    out property <color> bg: dark-mode ? #0b0e14 : #f8fafc;
+    out property <color> surface: dark-mode ? #131722 : #ffffff;
+    out property <color> surface-elevated: dark-mode ? #1a2030 : #f1f5f9;
+    out property <color> surface-hover: dark-mode ? #22293d : #e2e8f0;
+    out property <color> border: dark-mode ? #262e42 : #e2e8f0;
+    out property <color> text-primary: dark-mode ? #f1f5f9 : #0f172a;
+    out property <color> text-secondary: dark-mode ? #94a3b8 : #475569;
+    out property <color> text-muted: dark-mode ? #64748b : #94a3b8;
+    out property <color> accent: #6d5dfc;
+    out property <color> accent-hover: #5b4be0;
+    out property <color> danger: #dc2626;
+    out property <color> danger-hover: #b91c1c;
+    out property <color> success: #16a34a;
+    out property <color> warning: #d97706;
+    out property <color> header-bg: dark-mode ? #0f131d : #0f172a;
+}
+
+export component BmButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> active: false;
+    callback clicked;
+
+    height: 34px;
+    min-width: 64px;
+    border-radius: 8px;
+    background: danger ? (ta.has-hover ? Theme.danger-hover : Theme.danger)
+        : primary ? (ta.has-hover ? Theme.accent-hover : Theme.accent)
+        : active ? Theme.surface-hover
+        : (ta.has-hover ? Theme.surface-elevated : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.accent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: (root.primary || root.danger) ? #ffffff : Theme.text-primary;
+            font-size: 13px;
+            font-weight: (root.primary || root.active) ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component BmHeaderButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked;
+
+    height: 32px;
+    border-radius: 8px;
+    background: active ? #ffffff24 : (ta.has-hover ? #ffffff14 : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: #ffffff33;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component BmInput inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> is-password: false;
+    callback edited(string);
+    callback accepted(string);
+
+    height: 36px;
+    border-radius: 8px;
+    background: Theme.surface-elevated;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.accent : Theme.border;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        ti := TextInput {
+            text <=> root.text;
+            color: Theme.text-primary;
+            font-size: 13px;
+            vertical-alignment: center;
+            input-type: root.is-password ? InputType.password : InputType.text;
+            edited => { root.edited(self.text); }
+            accepted => { root.accepted(self.text); }
+        }
+    }
+
+    if root.text == "" : Text {
+        x: 10px;
+        text: root.placeholder;
+        color: Theme.text-muted;
+        font-size: 13px;
+        vertical-alignment: center;
+        height: 100%;
+    }
+}

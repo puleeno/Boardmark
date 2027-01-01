@@ -1,0 +1,1281 @@
+import { ScrollView, TextEdit } from "std-widgets.slint";
+import { Theme, BmButton, BmHeaderButton, BmInput } from "theme.slint";
+export { Theme }
+
+export struct CardItemData {
+    id: string,
+    list-id: string,
+    title: string,
+    priority-label: string,
+    priority-color: color,
+    due-date: string,
+    is-completed: bool,
+    checklist-text: string,
+    comment-count: int,
+    cover-color: color,
+    has-cover: bool,
+}
+
+export struct ListColumnData {
+    id: string,
+    title: string,
+    card-count: int,
+    cards: [CardItemData],
+}
+
+export struct BookmarkItemData {
+    id: string,
+    title: string,
+    url: string,
+    domain: string,
+    excerpt: string,
+    type-label: string,
+    favorite: bool,
+    archived: bool,
+}
+
+export struct CollectionItemData {
+    id: string,
+    name: string,
+}
+
+export struct NoteItemData {
+    id: string,
+    title: string,
+    preview: string,
+    pinned: bool,
+}
+
+export struct BoardItemData {
+    id: string,
+    title: string,
+    description: string,
+    starred: bool,
+    is-active: bool,
+}
+
+export struct ProjectItemData {
+    id: string,
+    name: string,
+    description: string,
+    card-count: int,
+}
+
+export struct ContactItemData {
+    id: string,
+    name: string,
+    subtitle: string,
+    phone: string,
+    group: string,
+    favorite: bool,
+}
+
+export struct AccountItemData {
+    id: string,
+    name: string,
+    username: string,
+    url: string,
+    favorite: bool,
+}
+
+export component MainWindow inherits Window {
+    title: "Boardmark";
+    min-width: 600px;
+    min-height: 400px;
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    background: Theme.bg;
+
+    // Auth state
+    in-out property <bool> is-authenticated: true;
+    in-out property <string> user-name: "Puleeno";
+    in-out property <string> auth-name-input: "Puleeno";
+    in-out property <string> auth-email-input: "local@boardmark.app";
+
+    // Navigation: 0=Kanban, 1=Bookmarks, 2=Notes, 3=Projects, 4=Contacts, 5=Accounts
+    in-out property <int> active-section: 0;
+    in-out property <string> sync-status: "Synced with Turso";
+
+    // Kanban state
+    in-out property <string> active-board-title: "Không gian làm việc chính";
+    in-out property <string> kanban-search: "";
+    in-out property <[ListColumnData]> kanban-lists: [];
+    in-out property <bool> adding-list: false;
+    in-out property <string> new-list-title: "";
+    in-out property <string> adding-card-list-id: "";
+    in-out property <string> new-card-title: "";
+
+    // Bookmarks state
+    in-out property <string> bm-search: "";
+    in-out property <int> bm-scope: 0; // 0=All, 1=Fav, 2=Inbox, 3=Archived, 4=Collection
+    in-out property <string> bm-active-collection-id: "";
+    in-out property <[CollectionItemData]> bm-collections: [];
+    in-out property <[BookmarkItemData]> bm-items: [];
+
+    // Notes state
+    in-out property <string> note-search: "";
+    in-out property <[NoteItemData]> note-items: [];
+    in-out property <string> active-note-id: "";
+    in-out property <string> note-title-input: "";
+    in-out property <string> note-content-input: "";
+    in-out property <bool> active-note-pinned: false;
+
+    // Projects & Boards state
+    in-out property <[BoardItemData]> board-items: [];
+    in-out property <[ProjectItemData]> project-items: [];
+
+    // Contacts state
+    in-out property <string> contact-search: "";
+    in-out property <[ContactItemData]> contact-items: [];
+
+    // Accounts state
+    in-out property <string> account-search: "";
+    in-out property <[AccountItemData]> account-items: [];
+
+    // Active Modal: "", "card", "bookmark", "contact", "account", "command"
+    in-out property <string> active-modal: "";
+
+    // Card modal fields
+    in-out property <string> modal-card-id: "";
+    in-out property <string> modal-card-title: "";
+    in-out property <string> modal-card-desc: "";
+    in-out property <string> modal-card-due: "";
+    in-out property <string> modal-card-assignee: "";
+    in-out property <bool> modal-card-completed: false;
+
+    // Bookmark modal fields
+    in-out property <string> modal-bm-id: "";
+    in-out property <string> modal-bm-url: "";
+    in-out property <string> modal-bm-title: "";
+    in-out property <string> modal-bm-excerpt: "";
+    in-out property <string> modal-bm-tags: "";
+
+    // Contact modal fields
+    in-out property <string> modal-contact-id: "";
+    in-out property <string> modal-contact-name: "";
+    in-out property <string> modal-contact-phone: "";
+    in-out property <string> modal-contact-company: "";
+    in-out property <bool> modal-contact-extra: false;
+
+    // Account modal fields
+    in-out property <string> modal-account-id: "";
+    in-out property <string> modal-account-name: "";
+    in-out property <string> modal-account-username: "";
+    in-out property <string> modal-account-password: "";
+    in-out property <string> modal-account-url: "";
+
+    // Command palette
+    in-out property <string> command-query: "";
+
+    // Callbacks
+    callback sign-in-clicked();
+    callback sign-out-clicked();
+    callback toggle-dark-mode();
+    callback sync-now-clicked();
+    callback switch-section(int);
+
+    // Kanban callbacks
+    callback kanban-search-changed(string);
+    callback start-add-list();
+    callback cancel-add-list();
+    callback submit-add-list(string);
+    callback delete-list(string);
+    callback start-add-card(string);
+    callback cancel-add-card();
+    callback submit-add-card(string, string);
+    callback open-card-detail(string);
+    callback save-card-detail();
+    callback delete-card(string);
+    callback toggle-card-completed(string);
+
+    // Bookmark callbacks
+    callback bm-search-changed(string);
+    callback bm-scope-changed(int, string);
+    callback open-bookmark-modal(string);
+    callback save-bookmark();
+    callback delete-bookmark(string);
+    callback toggle-bookmark-fav(string);
+    callback open-url(string);
+
+    // Note callbacks
+    callback note-search-changed(string);
+    callback select-note(string);
+    callback create-note();
+    callback note-title-changed(string);
+    callback note-content-changed(string);
+    callback toggle-note-pin(string);
+    callback delete-note(string);
+
+    // Board & Project callbacks
+    callback select-board(string);
+    callback toggle-board-star(string);
+    callback import-trello-clicked();
+
+    // Contact callbacks
+    callback contact-search-changed(string);
+    callback open-contact-modal(string);
+    callback save-contact();
+    callback delete-contact(string);
+
+    // Account callbacks
+    callback account-search-changed(string);
+    callback open-account-modal(string);
+    callback save-account();
+    callback delete-account(string);
+    callback copy-text(string);
+
+    callback close-modal();
+
+    if !is-authenticated : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: Theme.bg;
+
+        Rectangle {
+            width: 420px;
+            height: 360px;
+            border-radius: 16px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            VerticalLayout {
+                padding: 28px;
+                spacing: 16px;
+                alignment: center;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: center;
+                    Image {
+                        source: @image-url("../assets/images/Appicon.svg");
+                        width: 36px;
+                        height: 36px;
+                    }
+                    Text {
+                        text: "Boardmark";
+                        font-size: 22px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    text: "Sign in to your local workspace";
+                    font-size: 13px;
+                    color: Theme.text-secondary;
+                    horizontal-alignment: center;
+                }
+
+                BmInput {
+                    text <=> root.auth-name-input;
+                    placeholder: "Display name...";
+                }
+
+                BmInput {
+                    text <=> root.auth-email-input;
+                    placeholder: "Email...";
+                }
+
+                BmButton {
+                    label: "Enter Workspace";
+                    primary: true;
+                    clicked => { root.sign-in-clicked(); }
+                }
+            }
+        }
+    }
+
+    if is-authenticated : VerticalLayout {
+        width: 100%;
+        height: 100%;
+
+        // Header Bar
+        Rectangle {
+            height: 54px;
+            background: Theme.header-bg;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 10px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Image {
+                        source: @image-url("../assets/images/Appicon.svg");
+                        width: 28px;
+                        height: 28px;
+                    }
+                    Text {
+                        text: "Boardmark";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: #ffffff;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle { width: 12px; }
+
+                    BmHeaderButton {
+                        label: "Kanban";
+                        active: root.active-section == 0;
+                        clicked => { root.switch-section(0); }
+                    }
+                    BmHeaderButton {
+                        label: "Bookmarks";
+                        active: root.active-section == 1;
+                        clicked => { root.switch-section(1); }
+                    }
+                    BmHeaderButton {
+                        label: "Notes";
+                        active: root.active-section == 2;
+                        clicked => { root.switch-section(2); }
+                    }
+                    BmHeaderButton {
+                        label: "Projects";
+                        active: root.active-section == 3;
+                        clicked => { root.switch-section(3); }
+                    }
+                    BmHeaderButton {
+                        label: "Contacts";
+                        active: root.active-section == 4;
+                        clicked => { root.switch-section(4); }
+                    }
+                    BmHeaderButton {
+                        label: "Accounts";
+                        active: root.active-section == 5;
+                        clicked => { root.switch-section(5); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    BmHeaderButton {
+                        label: "Search";
+                        clicked => { root.active-modal = "command"; }
+                    }
+                    BmHeaderButton {
+                        label: Theme.dark-mode ? "Light" : "Dark";
+                        clicked => { root.toggle-dark-mode(); }
+                    }
+                    BmHeaderButton {
+                        label: root.user-name + " · Exit";
+                        clicked => { root.sign-out-clicked(); }
+                    }
+                }
+            }
+        }
+
+        // Main Content Area
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.bg;
+
+            // 0: KANBAN
+            if root.active-section == 0 : VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: root.active-board-title;
+                        font-size: 18px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmInput {
+                        width: 220px;
+                        text <=> root.kanban-search;
+                        placeholder: "Filter cards...";
+                        edited(v) => { root.kanban-search-changed(v); }
+                    }
+                    BmButton {
+                        label: "+ Add List";
+                        primary: true;
+                        clicked => { root.start-add-list(); }
+                    }
+                }
+
+                if root.adding-list : HorizontalLayout {
+                    spacing: 8px;
+                    BmInput {
+                        width: 240px;
+                        text <=> root.new-list-title;
+                        placeholder: "List title...";
+                        accepted(v) => { root.submit-add-list(v); }
+                    }
+                    BmButton {
+                        label: "Create";
+                        primary: true;
+                        clicked => { root.submit-add-list(root.new-list-title); }
+                    }
+                    BmButton {
+                        label: "Cancel";
+                        clicked => { root.cancel-add-list(); }
+                    }
+                }
+
+                ScrollView {
+                    vertical-stretch: 1;
+                    HorizontalLayout {
+                        spacing: 14px;
+                        alignment: start;
+
+                        for col in root.kanban-lists : Rectangle {
+                            width: 300px;
+                            border-radius: 14px;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 10px;
+
+                                HorizontalLayout {
+                                    Text {
+                                        text: col.title + " (" + col.card-count + ")";
+                                        font-size: 14px;
+                                        font-weight: 600;
+                                        color: Theme.text-primary;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    BmButton {
+                                        label: "×";
+                                        clicked => { root.delete-list(col.id); }
+                                    }
+                                }
+
+                                ScrollView {
+                                    vertical-stretch: 1;
+                                    VerticalLayout {
+                                        spacing: 8px;
+                                        for card in col.cards : Rectangle {
+                                            border-radius: 10px;
+                                            background: Theme.surface-elevated;
+                                            border-width: 1px;
+                                            border-color: card-ta.has-hover ? Theme.accent : Theme.border;
+
+                                            card-ta := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.open-card-detail(card.id); }
+                                            }
+
+                                            VerticalLayout {
+                                                padding: 10px;
+                                                spacing: 6px;
+
+                                                if card.has-cover : Rectangle {
+                                                    height: 5px;
+                                                    border-radius: 3px;
+                                                    background: card.cover-color;
+                                                }
+
+                                                Text {
+                                                    text: card.title;
+                                                    font-size: 13px;
+                                                    font-weight: 500;
+                                                    color: card.is-completed ? Theme.text-muted : Theme.text-primary;
+                                                    wrap: word-wrap;
+                                                }
+
+                                                HorizontalLayout {
+                                                    spacing: 6px;
+                                                    Rectangle {
+                                                        height: 20px;
+                                                        border-radius: 6px;
+                                                        background: card.priority-color;
+                                                        HorizontalLayout {
+                                                            padding-left: 6px;
+                                                            padding-right: 6px;
+                                                            Text {
+                                                                text: card.priority-label;
+                                                                font-size: 10px;
+                                                                color: #ffffff;
+                                                                vertical-alignment: center;
+                                                            }
+                                                        }
+                                                    }
+                                                    if card.due-date != "" : Text {
+                                                        text: card.due-date;
+                                                        font-size: 11px;
+                                                        color: Theme.text-secondary;
+                                                        vertical-alignment: center;
+                                                    }
+                                                    if card.checklist-text != "" : Text {
+                                                        text: card.checklist-text;
+                                                        font-size: 11px;
+                                                        color: Theme.text-secondary;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if root.adding-card-list-id == col.id : VerticalLayout {
+                                    spacing: 6px;
+                                    BmInput {
+                                        text <=> root.new-card-title;
+                                        placeholder: "Card title...";
+                                        accepted(v) => { root.submit-add-card(col.id, v); }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        BmButton {
+                                            label: "Add";
+                                            primary: true;
+                                            clicked => { root.submit-add-card(col.id, root.new-card-title); }
+                                        }
+                                        BmButton {
+                                            label: "Cancel";
+                                            clicked => { root.cancel-add-card(); }
+                                        }
+                                    }
+                                }
+
+                                if root.adding-card-list-id != col.id : BmButton {
+                                    label: "+ Add Card";
+                                    clicked => { root.start-add-card(col.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1: BOOKMARKS
+            if root.active-section == 1 : HorizontalLayout {
+                Rectangle {
+                    width: 220px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 6px;
+                        Text {
+                            text: "Bookmarks";
+                            font-size: 16px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+                        BmButton {
+                            label: "All";
+                            active: root.bm-scope == 0;
+                            clicked => { root.bm-scope-changed(0, ""); }
+                        }
+                        BmButton {
+                            label: "Favorites";
+                            active: root.bm-scope == 1;
+                            clicked => { root.bm-scope-changed(1, ""); }
+                        }
+                        BmButton {
+                            label: "Inbox";
+                            active: root.bm-scope == 2;
+                            clicked => { root.bm-scope-changed(2, ""); }
+                        }
+                        BmButton {
+                            label: "Archived";
+                            active: root.bm-scope == 3;
+                            clicked => { root.bm-scope-changed(3, ""); }
+                        }
+                        Rectangle { height: 8px; }
+                        Text {
+                            text: "Collections";
+                            font-size: 12px;
+                            color: Theme.text-muted;
+                        }
+                        for c in root.bm-collections : BmButton {
+                            label: c.name;
+                            active: root.bm-scope == 4 && root.bm-active-collection-id == c.id;
+                            clicked => { root.bm-scope-changed(4, c.id); }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    padding: 20px;
+                    spacing: 14px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        BmInput {
+                            horizontal-stretch: 1;
+                            text <=> root.bm-search;
+                            placeholder: "Search bookmarks, URLs, tags...";
+                            edited(v) => { root.bm-search-changed(v); }
+                        }
+                        BmButton {
+                            label: "+ New Bookmark";
+                            primary: true;
+                            clicked => { root.open-bookmark-modal(""); }
+                        }
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 10px;
+                            for bm in root.bm-items : Rectangle {
+                                border-radius: 12px;
+                                background: Theme.surface;
+                                border-width: 1px;
+                                border-color: Theme.border;
+
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        Text {
+                                            text: bm.title;
+                                            font-size: 15px;
+                                            font-weight: 600;
+                                            color: Theme.text-primary;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        BmButton {
+                                            label: bm.favorite ? "★" : "☆";
+                                            clicked => { root.toggle-bookmark-fav(bm.id); }
+                                        }
+                                    }
+                                    Text {
+                                        text: bm.domain + " · " + bm.type-label;
+                                        font-size: 12px;
+                                        color: Theme.text-muted;
+                                    }
+                                    if bm.excerpt != "" : Text {
+                                        text: bm.excerpt;
+                                        font-size: 13px;
+                                        color: Theme.text-secondary;
+                                        wrap: word-wrap;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        BmButton {
+                                            label: "Open";
+                                            primary: true;
+                                            clicked => { root.open-url(bm.url); }
+                                        }
+                                        BmButton {
+                                            label: "Edit";
+                                            clicked => { root.open-bookmark-modal(bm.id); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2: NOTES
+            if root.active-section == 2 : HorizontalLayout {
+                Rectangle {
+                    width: 260px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            Text {
+                                text: "Notes";
+                                font-size: 16px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            BmButton {
+                                label: "+ New";
+                                primary: true;
+                                clicked => { root.create-note(); }
+                            }
+                        }
+
+                        BmInput {
+                            text <=> root.note-search;
+                            placeholder: "Search notes...";
+                            edited(v) => { root.note-search-changed(v); }
+                        }
+
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                spacing: 6px;
+                                for n in root.note-items : BmButton {
+                                    label: (n.pinned ? "★ " : "") + n.title;
+                                    active: root.active-note-id == n.id;
+                                    clicked => { root.select-note(n.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.active-note-id != "" : VerticalLayout {
+                    horizontal-stretch: 1;
+                    padding: 20px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        BmInput {
+                            horizontal-stretch: 1;
+                            text <=> root.note-title-input;
+                            placeholder: "Note title...";
+                            edited(v) => { root.note-title-changed(v); }
+                        }
+                        BmButton {
+                            label: root.active-note-pinned ? "Unpin" : "Pin";
+                            active: root.active-note-pinned;
+                            clicked => { root.toggle-note-pin(root.active-note-id); }
+                        }
+                        BmButton {
+                            label: "Delete";
+                            danger: true;
+                            clicked => { root.delete-note(root.active-note-id); }
+                        }
+                    }
+
+                    TextEdit {
+                        vertical-stretch: 1;
+                        text <=> root.note-content-input;
+                        edited(v) => { root.note-content-changed(v); }
+                    }
+                }
+
+                if root.active-note-id == "" : VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 12px;
+                    Text {
+                        text: "Select a note or create a new one";
+                        font-size: 15px;
+                        color: Theme.text-secondary;
+                        horizontal-alignment: center;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        BmButton {
+                            label: "+ Create Note";
+                            primary: true;
+                            clicked => { root.create-note(); }
+                        }
+                    }
+                }
+            }
+
+            // 3: PROJECTS & BOARDS
+            if root.active-section == 3 : ScrollView {
+                VerticalLayout {
+                    padding: 24px;
+                    spacing: 20px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: "Kanban Boards";
+                            font-size: 18px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        BmButton {
+                            label: "Import Trello (.json)";
+                            clicked => { root.import-trello-clicked(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 10px;
+                        for b in root.board-items : Rectangle {
+                            border-radius: 12px;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+
+                            HorizontalLayout {
+                                padding: 14px;
+                                spacing: 10px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: b.title;
+                                        font-size: 15px;
+                                        font-weight: 600;
+                                        color: Theme.text-primary;
+                                    }
+                                    Text {
+                                        text: b.description;
+                                        font-size: 12px;
+                                        color: Theme.text-secondary;
+                                    }
+                                }
+                                BmButton {
+                                    label: b.starred ? "★" : "☆";
+                                    clicked => { root.toggle-board-star(b.id); }
+                                }
+                                BmButton {
+                                    label: b.is-active ? "Active" : "Open";
+                                    primary: !b.is-active;
+                                    clicked => { root.select-board(b.id); }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "Projects";
+                        font-size: 18px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+
+                    VerticalLayout {
+                        spacing: 10px;
+                        for p in root.project-items : Rectangle {
+                            border-radius: 12px;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+
+                            HorizontalLayout {
+                                padding: 14px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: p.name + " (" + p.card-count + " cards)";
+                                        font-size: 15px;
+                                        font-weight: 600;
+                                        color: Theme.text-primary;
+                                    }
+                                    Text {
+                                        text: p.description;
+                                        font-size: 12px;
+                                        color: Theme.text-secondary;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4: CONTACTS
+            if root.active-section == 4 : VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: "Contacts";
+                        font-size: 18px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmInput {
+                        width: 240px;
+                        text <=> root.contact-search;
+                        placeholder: "Search contacts...";
+                        edited(v) => { root.contact-search-changed(v); }
+                    }
+                    BmButton {
+                        label: "+ New contact";
+                        primary: true;
+                        clicked => { root.open-contact-modal(""); }
+                    }
+                }
+
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 8px;
+                        for ct in root.contact-items : Rectangle {
+                            border-radius: 12px;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+
+                            HorizontalLayout {
+                                padding: 14px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: ct.name + (ct.group != "" ? " · " + ct.group : "");
+                                        font-size: 15px;
+                                        font-weight: 600;
+                                        color: Theme.text-primary;
+                                    }
+                                    Text {
+                                        text: ct.subtitle + (ct.phone != "" ? " · " + ct.phone : "");
+                                        font-size: 12px;
+                                        color: Theme.text-secondary;
+                                    }
+                                }
+                                BmButton {
+                                    label: "Edit";
+                                    clicked => { root.open-contact-modal(ct.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5: ACCOUNTS
+            if root.active-section == 5 : VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: "Accounts";
+                        font-size: 18px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmInput {
+                        width: 240px;
+                        text <=> root.account-search;
+                        placeholder: "Search accounts...";
+                        edited(v) => { root.account-search-changed(v); }
+                    }
+                    BmButton {
+                        label: "+ New account";
+                        primary: true;
+                        clicked => { root.open-account-modal(""); }
+                    }
+                }
+
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 8px;
+                        for acc in root.account-items : Rectangle {
+                            border-radius: 12px;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+
+                            HorizontalLayout {
+                                padding: 14px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: acc.name;
+                                        font-size: 15px;
+                                        font-weight: 600;
+                                        color: Theme.text-primary;
+                                    }
+                                    Text {
+                                        text: acc.username + (acc.url != "" ? " · " + acc.url : "");
+                                        font-size: 12px;
+                                        color: Theme.text-secondary;
+                                    }
+                                }
+                                BmButton {
+                                    label: "Copy user";
+                                    clicked => { root.copy-text(acc.username); }
+                                }
+                                BmButton {
+                                    label: "Edit";
+                                    clicked => { root.open-account-modal(acc.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom Status Bar
+        Rectangle {
+            height: 28px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                alignment: space-between;
+
+                Text {
+                    text: "● " + root.sync-status;
+                    font-size: 11px;
+                    color: Theme.text-secondary;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.sync-now-clicked(); }
+                    Text {
+                        text: "Sync now";
+                        font-size: 11px;
+                        color: Theme.accent;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    // MODALS OVERLAY
+    if root.active-modal != "" : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #00000088;
+
+        TouchArea {
+            clicked => { root.close-modal(); }
+        }
+
+        Rectangle {
+            width: 540px;
+            max-height: 600px;
+            border-radius: 16px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            TouchArea {} // prevent click-through
+
+            // Card Detail Modal
+            if root.active-modal == "card" : VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    Text {
+                        text: "Card Details";
+                        font-size: 17px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmButton {
+                        label: root.modal-card-completed ? "✓ Done" : "Mark Done";
+                        active: root.modal-card-completed;
+                        clicked => { root.toggle-card-completed(root.modal-card-id); }
+                    }
+                    BmButton {
+                        label: "×";
+                        clicked => { root.close-modal(); }
+                    }
+                }
+
+                BmInput {
+                    text <=> root.modal-card-title;
+                    placeholder: "Card title...";
+                }
+                BmInput {
+                    text <=> root.modal-card-desc;
+                    placeholder: "Description...";
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    BmInput {
+                        horizontal-stretch: 1;
+                        text <=> root.modal-card-due;
+                        placeholder: "Due date (YYYY-MM-DD)";
+                    }
+                    BmInput {
+                        horizontal-stretch: 1;
+                        text <=> root.modal-card-assignee;
+                        placeholder: "Assignee...";
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    BmButton {
+                        label: "Delete";
+                        danger: true;
+                        clicked => { root.delete-card(root.modal-card-id); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmButton {
+                        label: "Save";
+                        primary: true;
+                        clicked => { root.save-card-detail(); }
+                    }
+                }
+            }
+
+            // Bookmark Modal
+            if root.active-modal == "bookmark" : VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    Text {
+                        text: root.modal-bm-id == "" ? "New Bookmark" : "Edit Bookmark";
+                        font-size: 17px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmButton {
+                        label: "×";
+                        clicked => { root.close-modal(); }
+                    }
+                }
+
+                BmInput { text <=> root.modal-bm-url; placeholder: "https://..."; }
+                BmInput { text <=> root.modal-bm-title; placeholder: "Title..."; }
+                BmInput { text <=> root.modal-bm-excerpt; placeholder: "Notes / excerpt..."; }
+                BmInput { text <=> root.modal-bm-tags; placeholder: "Tags (comma separated)..."; }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    if root.modal-bm-id != "" : BmButton {
+                        label: "Delete";
+                        danger: true;
+                        clicked => { root.delete-bookmark(root.modal-bm-id); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmButton {
+                        label: "Save";
+                        primary: true;
+                        clicked => { root.save-bookmark(); }
+                    }
+                }
+            }
+
+            // Contact Modal
+            if root.active-modal == "contact" : VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    Text {
+                        text: root.modal-contact-id == "" ? "New Contact" : "Edit Contact";
+                        font-size: 17px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmButton {
+                        label: "×";
+                        clicked => { root.close-modal(); }
+                    }
+                }
+
+                BmInput { text <=> root.modal-contact-name; placeholder: "Full name..."; }
+                BmInput { text <=> root.modal-contact-phone; placeholder: "Phone number..."; }
+                BmButton {
+                    label: root.modal-contact-extra ? "Hide extra" : "+ More (Company...)";
+                    clicked => { root.modal-contact-extra = !root.modal-contact-extra; }
+                }
+                if root.modal-contact-extra : BmInput {
+                    text <=> root.modal-contact-company;
+                    placeholder: "Company...";
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    if root.modal-contact-id != "" : BmButton {
+                        label: "Delete";
+                        danger: true;
+                        clicked => { root.delete-contact(root.modal-contact-id); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmButton {
+                        label: "Save";
+                        primary: true;
+                        clicked => { root.save-contact(); }
+                    }
+                }
+            }
+
+            // Account Modal
+            if root.active-modal == "account" : VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    Text {
+                        text: root.modal-account-id == "" ? "New Account" : "Edit Account";
+                        font-size: 17px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmButton {
+                        label: "×";
+                        clicked => { root.close-modal(); }
+                    }
+                }
+
+                BmInput { text <=> root.modal-account-name; placeholder: "Account name (e.g. Gmail)..."; }
+                BmInput { text <=> root.modal-account-username; placeholder: "Username / email..."; }
+                BmInput { text <=> root.modal-account-password; placeholder: "Password..."; is-password: true; }
+                BmInput { text <=> root.modal-account-url; placeholder: "Login URL (https://...)"; }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    if root.modal-account-id != "" : BmButton {
+                        label: "Delete";
+                        danger: true;
+                        clicked => { root.delete-account(root.modal-account-id); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmButton {
+                        label: "Save";
+                        primary: true;
+                        clicked => { root.save-account(); }
+                    }
+                }
+            }
+
+            // Command Palette Modal
+            if root.active-modal == "command" : VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    Text {
+                        text: "Quick Search";
+                        font-size: 17px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    BmButton {
+                        label: "×";
+                        clicked => { root.close-modal(); }
+                    }
+                }
+                BmInput {
+                    text <=> root.command-query;
+                    placeholder: "Search cards, bookmarks, notes...";
+                }
+            }
+        }
+    }
+}
